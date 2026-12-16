@@ -468,7 +468,7 @@ describe("NDJSON restore and export", () => {
     expect(
       (await importFile(JSON.stringify({ ...task, title: " padded " }))).status,
     ).toBe(400);
-    expect((await importFile(" ".repeat(65537))).status).toBe(413);
+    expect((await importFile(" ".repeat(262145))).status).toBe(413);
   });
   it("enforces NDJSON media type and rejects encodings", async () => {
     expect(

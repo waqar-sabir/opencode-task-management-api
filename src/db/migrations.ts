@@ -73,6 +73,21 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX idx_tasks_due_at ON tasks (due_at) WHERE due_at IS NOT NULL;
     `,
   },
+  {
+    version: 4,
+    name: "subtasks",
+    sql: `
+    CREATE TABLE subtasks (
+      id text PRIMARY KEY,
+      task_id text NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+      title text NOT NULL CHECK (char_length(btrim(title))>0 AND char_length(title)<=200),
+      completed boolean NOT NULL DEFAULT false,
+      created_at timestamptz NOT NULL,
+      updated_at timestamptz NOT NULL CHECK (updated_at>=created_at)
+    );
+    CREATE INDEX idx_subtasks_task_created ON subtasks(task_id,created_at ASC,id ASC);
+  `,
+  },
 ];
 
 type Queryable = Pick<Pool | PoolClient, "query">;

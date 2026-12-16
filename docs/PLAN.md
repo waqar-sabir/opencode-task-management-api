@@ -1,6 +1,6 @@
 # Task Management API — Implementation Plan
 
-**Status:** Approved v2.1 — API enhancements and scaling
+**Status:** Approved v2.2 — Enhanced dashboard and durable subtasks
 **Date:** 2026-12-16 (v1.1: 2026-11-19; v1.2: 2026-11-19; v1.3: 2026-11-22; v2.0: 2026-11-25)
 **Scope:** Single-user local HTTP API with a companion web dashboard and PostgreSQL storage
 **Related documents:** [`SPEC.md`](./SPEC.md), [`ARCHITECTURE.md`](./ARCHITECTURE.md), [`ACCEPTANCE.md`](./ACCEPTANCE.md)
@@ -19,16 +19,17 @@
 | Phase 6 — dashboard | **Complete** |
 | Phase 7 — PostgreSQL foundation | **Complete** |
 | Phase 8 — API enhancements and scaling | **Complete** |
+| Phase 9 — Enhanced dashboard and durable subtasks | **Complete** |
 | Application code | Complete v1 API: task lifecycle, health check, graceful shutdown (PostgreSQL) |
 | Dashboard | React 19 + Vite SPA in `dashboard/`: list, create, edit, complete, delete, search, filter, sort, pagination, summary, health |
 | `package.json` / lockfile | Present and committed; dashboard has its own lockfile |
-| Tests | 265 API + 27 dashboard; database tests use isolated PostgreSQL schemas |
+| Tests | 271 API + 61 dashboard; database tests use isolated PostgreSQL schemas |
 | Database | PostgreSQL 17 via Docker Compose; isolated schema per test; runtime schema at `DATABASE_URL` |
 | Benchmark | 10,000 tasks; CRUD p95 ≤ 100 ms, list/search p95 ≤ 200 ms (PostgreSQL) |
 | Acceptance record | `docs/ACCEPTANCE.md` |
 | Git repository | Initialized on `main`; `origin` configured |
 
-Phases 0–8 are complete. Each later gate must pass before the next phase begins.
+Phases 0–9 are complete. Each later gate must pass before the next phase begins.
 
 ---
 
@@ -460,28 +461,28 @@ Phases are sequential. A phase gate may not be waived.
 
 ## 14. Phase 9 — Enhanced dashboard and UI
 
-**Goal:** deliver subtasks, drag-and-drop reordering, keyboard shortcuts, saved presets, dark mode refinements, and analytics in the dashboard without changing the API contract.
+**Goal:** deliver durable API subtasks plus dashboard reordering, shortcuts, presets, theme selection, and analytics. The approved Phase 9 specification extends the API only for subtasks and backup compatibility.
 
 ### Tasks
 
-- [ ] Add subtask model to dashboard state (client-side only; not in API v1).
-- [ ] Implement drag-and-drop task reordering with `@dnd-kit`; persist order locally.
-- [ ] Add global keyboard shortcuts (new task, search, filters, complete, delete).
-- [ ] Add saved filter/sort presets with names; persist to `localStorage`.
-- [ ] Enhance dark mode with custom color tokens; add manual theme toggle.
-- [ ] Add analytics view: completion rate over time, tasks by priority, due-date heatmap.
-- [ ] Update `dashboard/README.md` with new features.
-- [ ] Add component tests for new UI patterns; maintain 80% coverage.
-- [ ] Verify accessibility: keyboard operation, focus management, live regions.
-- [ ] Test at 360 px, light/dark, reduced motion; update `docs/dashboard.png`.
+- [x] Add durable subtask API/repository/migration and dashboard CRUD; independent completion, cascading deletion, atomic backup/restore.
+- [x] Implement drag-and-drop task reordering with `@dnd-kit`; persist order locally.
+- [x] Add global keyboard shortcuts (new task, search, filters, complete, delete).
+- [x] Add saved filter/sort presets with names; persist to `localStorage`.
+- [x] Enhance dark mode with custom color tokens; add manual theme toggle.
+- [x] Add analytics view: completion rate over time, tasks by priority, due-date heatmap.
+- [x] Update `dashboard/README.md` with new features.
+- [x] Add component tests for new UI patterns; maintain 80% coverage.
+- [x] Verify accessibility: keyboard operation, focus management, live regions.
+- [x] Test at 360 px, light/dark, reduced motion; update `docs/dashboard.png`.
 
 ### Gate
 
-- [ ] `npm run verify:all` passes.
-- [ ] New features work entirely through documented API; no new endpoints required.
-- [ ] Keyboard shortcuts discoverable and conflict-free.
-- [ ] Drag-and-drop does not affect API order (client-side only).
-- [ ] Analytics derive from API data only; no server-side aggregation.
+- [x] `npm run verify:all` passes.
+- [x] New features use the documented Phase 9 API, including subtask endpoints; no direct dashboard database access.
+- [x] Keyboard shortcuts discoverable and conflict-free.
+- [x] Drag-and-drop does not affect API order or page membership (display-only).
+- [x] Analytics derive from API data only; no server-side aggregation.
 
 **Demo:** run dashboard, exercise subtasks, drag-and-drop, shortcuts, presets, analytics.
 
@@ -630,7 +631,7 @@ npm --prefix dashboard run test -- src/App.test.tsx
 | Body/content-type edge cases | Medium | Wrong status codes | Explicit middleware and integration tests |
 | Dashboard/API contract drift | Medium | Broken UI or accidental API change | Typed client mirrors the spec; API tests unchanged; G14–G15 |
 | Missing production proxy | Medium | Dashboard cannot reach the API | Document same-origin requirement; Vite proxy in dev/preview |
-| Browser storage leaks task content | Low | Privacy loss on shared machines | No storage or URL persistence; UI13 test |
+| Browser storage leaks task content | Low | Privacy loss on shared machines | Allowlisted display preferences only; no task/subtask content or search text; UI13 and Phase 9 tests |
 | Debounced search race | Medium | Stale results overwrite fresh ones | `AbortController` per request; debounce tests |
 | Scope creep | Medium | Delayed release | `SPEC.md` change control; phase gates |
 
@@ -647,7 +648,7 @@ npm --prefix dashboard run test -- src/App.test.tsx
 - [x] Persistence works across restart.
 - [x] Health, graceful shutdown, and error mapping work.
 - [x] Logs contain no task content or search terms.
-- [x] The dashboard adds no API route, schema, header, or CORS behavior.
+- [x] The dashboard uses documented HTTP endpoints; Phase 9 extends subtasks without direct database access or CORS changes.
 - [x] No secrets, database files, or generated output are tracked.
 - [x] `AGENTS.md`, `SPEC.md`, `ARCHITECTURE.md`, `PLAN.md`, and the README agree.
 - [x] No out-of-scope feature is present.
@@ -657,7 +658,7 @@ npm --prefix dashboard run test -- src/App.test.tsx
 ## 17. Out of scope
 
 - Accounts, authentication, authorization, and per-user isolation.
-- Teams, sharing, assignments, comments, attachments, subtasks.
+- Teams, sharing, assignments, comments, attachments.
 - Reminders, tags, recurring tasks.
 - Reopen, soft delete, archive, restore, audit history.
 - Bulk deletion.

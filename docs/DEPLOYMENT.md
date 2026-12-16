@@ -453,5 +453,5 @@ The API remains a single local process. RATE_LIMIT_ENABLED=true,
 RATE_LIMIT_MAX=600, RATE_LIMIT_WINDOW_MS=60000 apply per IP; health is exempt.
 Reverse-proxy trust remains disabled. Restore needs writable OS temporary storage
 for private staging files, with a maximum 128 MiB input and 10,000 records.
-Existing migrations run forward to version 3; back up the database before upgrades.
+Existing migrations run forward to version 4; back up the database before upgrades.
 The existing CI API tests cover Phase 8 using isolated PostgreSQL schemas.

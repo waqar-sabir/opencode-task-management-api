@@ -1,3 +1,4 @@
+import type { BackupTask } from "../schemas/backup.js";
 import { randomUUID } from "node:crypto";
 
 import { decodeCursor, encodeCursor } from "./cursor.js";
@@ -25,8 +26,8 @@ export interface TaskService {
   }>;
   bulkCreate(inputs: CreateTaskInput[]): Promise<readonly Task[]>;
   bulkUpdate(inputs: BulkUpdateInput): Promise<readonly Task[]>;
-  importTasks(tasks: AsyncIterable<Task>): Promise<number>;
-  exportTasks(): AsyncIterable<Task>;
+  importTasks(tasks: AsyncIterable<BackupTask>): Promise<number>;
+  exportTasks(): AsyncIterable<BackupTask>;
   deleteTask(id: string): Promise<void>;
   completeTask(id: string): Promise<Task>;
 }

@@ -83,10 +83,10 @@ describe("persistence", () => {
 
   it("reports the migrated schema version after a reconnect", async () => {
     const database = await testDatabase();
-    expect(await getSchemaVersion(database.pool)).toBe(3);
+    expect(await getSchemaVersion(database.pool)).toBe(4);
 
     await database.reconnect();
-    expect(await getSchemaVersion(database.pool)).toBe(3);
+    expect(await getSchemaVersion(database.pool)).toBe(4);
 
     const repository = new PostgresTaskRepository(database.pool);
     await expect(

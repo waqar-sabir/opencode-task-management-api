@@ -8,6 +8,7 @@ import {
   createDatabasePool,
 } from "./db/connection.js";
 import { migrate } from "./db/migrations.js";
+import { PostgresSubtaskRepository } from "./db/postgres-subtask-repository.js";
 import { PostgresTaskRepository } from "./db/postgres-task-repository.js";
 import { createLogger } from "./middleware/request-logger.js";
 import { shutdown } from "./shutdown.js";
@@ -33,6 +34,7 @@ async function start(): Promise<void> {
     const repository = new PostgresTaskRepository(pool);
     const app = createApp({
       repository,
+      subtaskRepository: new PostgresSubtaskRepository(pool),
       logger,
       rateLimit: {
         enabled: config.rateLimitEnabled,

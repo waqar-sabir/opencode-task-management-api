@@ -163,6 +163,17 @@ async function main(): Promise<void> {
     } finally {
       client.release();
     }
+    const childIds = seededIds.filter((_, index) => index % 10 === 0);
+    await pool.query(
+      `INSERT INTO subtasks(id,task_id,title,created_at,updated_at)
+      SELECT id,"taskId",'Synthetic benchmark checklist',now(),now()
+      FROM jsonb_to_recordset($1::jsonb) AS s(id text,"taskId" text)`,
+      [
+        JSON.stringify(
+          childIds.map((taskId) => ({ id: randomUUID(), taskId })),
+        ),
+      ],
+    );
     const seedMs = performance.now() - seedStarted;
 
     console.log(
@@ -392,7 +403,7 @@ async function main(): Promise<void> {
         const exportMs = performance.now() - start;
         const size = (await stat(path)).size;
         // This pool points exclusively to the generated benchmark schema.
-        await pool.query("TRUNCATE tasks");
+        await pool.query("TRUNCATE tasks CASCADE");
         const importStart = performance.now();
         const init: RequestInit & { duplex: "half" } = {
           method: "POST",
@@ -407,6 +418,14 @@ async function main(): Promise<void> {
             TASK_COUNT
         )
           throw new Error("Import benchmark failed");
+        const restoredChildren = await pool.query<{ total: number }>(
+          "SELECT COUNT(*)::int AS total FROM subtasks",
+        );
+        if (restoredChildren.rows[0]?.total !== childIds.length)
+          throw new Error("Subtask backup round-trip failed");
+        console.log(
+          `Restored ${childIds.length} durable subtasks with their parent tasks.`,
+        );
         console.log(
           `NDJSON round-trip ${TASK_COUNT} tasks / ${size} bytes: export ${exportMs.toFixed(0)} ms, import ${(performance.now() - importStart).toFixed(0)} ms, observed process RSS peak ${(peakRss / 1024 / 1024).toFixed(1)} MiB (includes benchmark client)`,
         );

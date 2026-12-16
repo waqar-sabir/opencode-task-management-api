@@ -1,3 +1,5 @@
+import type { BackupTask } from "../schemas/backup.js";
+import { toSubtask, type SubtaskRow } from "./postgres-subtask-repository.js";
 import type { Pool, PoolClient } from "pg";
 import { AppError } from "../errors.js";
 import type { BulkUpdateInput } from "../schemas/task.js";
@@ -118,6 +120,19 @@ async function update(
   const row = updated.rows[0];
   return row ? toTask(row) : null;
 }
+async function insertChildren(
+  client: PoolClient,
+  tasks: readonly BackupTask[],
+): Promise<void> {
+  const children = tasks.flatMap((task) => task.subtasks ?? []);
+  if (!children.length) return;
+  await client.query(
+    `INSERT INTO subtasks(id,task_id,title,completed,created_at,updated_at)
+    SELECT id,"taskId",title,completed,"createdAt","updatedAt"
+    FROM jsonb_to_recordset($1::jsonb) AS s(id text,"taskId" text,title text,completed boolean,"createdAt" timestamptz,"updatedAt" timestamptz)`,
+    [JSON.stringify(children)],
+  );
+}
 export class PostgresTaskRepository implements TaskRepository {
   constructor(private readonly pool: Pool) {}
   async create(input: CreateTaskRecord): Promise<Task> {
@@ -216,22 +231,24 @@ export class PostgresTaskRepository implements TaskRepository {
       return items;
     });
   }
-  importTasks(tasks: AsyncIterable<Task>): Promise<number> {
+  importTasks(tasks: AsyncIterable<BackupTask>): Promise<number> {
     return withTransaction(
       this.pool,
       async (client) => {
-        let chunk: Task[] = [];
+        let chunk: BackupTask[] = [];
         let imported = 0;
         for await (const task of tasks) {
           chunk.push(task);
           if (chunk.length === 500) {
             await insertTasks(client, chunk);
+            await insertChildren(client, chunk);
             imported += chunk.length;
             chunk = [];
           }
         }
         if (chunk.length) {
           await insertTasks(client, chunk);
+          await insertChildren(client, chunk);
           imported += chunk.length;
         }
         return imported;
@@ -239,7 +256,7 @@ export class PostgresTaskRepository implements TaskRepository {
       { retries: 0 },
     );
   }
-  async *exportTasks(): AsyncIterable<Task> {
+  async *exportTasks(): AsyncIterable<BackupTask> {
     const client = await this.pool.connect();
     let active = false;
     try {
@@ -253,7 +270,21 @@ export class PostgresTaskRepository implements TaskRepository {
           "FETCH FORWARD 500 FROM task_export",
         );
         if (!batch.rows.length) break;
-        for (const row of batch.rows) yield toTask(row);
+        const children = await client.query<SubtaskRow>(
+          "SELECT * FROM subtasks WHERE task_id=ANY($1::text[]) ORDER BY created_at ASC,id ASC",
+          [batch.rows.map((row) => row.id)],
+        );
+        const byParent = new Map<string, ReturnType<typeof toSubtask>[]>();
+        for (const row of children.rows) {
+          const list = byParent.get(row.task_id) ?? [];
+          list.push(toSubtask(row));
+          byParent.set(row.task_id, list);
+        }
+        for (const row of batch.rows) {
+          const task = toTask(row);
+          const subtasks = byParent.get(row.id);
+          yield subtasks?.length ? { ...task, subtasks } : task;
+        }
       }
       await client.query("COMMIT");
       active = false;

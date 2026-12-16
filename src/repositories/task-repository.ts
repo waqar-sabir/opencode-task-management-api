@@ -1,3 +1,4 @@
+import type { BackupTask } from "../schemas/backup.js";
 import type {
   BulkUpdateInput,
   Task,
@@ -59,6 +60,6 @@ export interface TaskRepository {
   complete(id: string, completedAt: string): Promise<Task | null>;
   bulkCreate(inputs: readonly CreateTaskRecord[]): Promise<readonly Task[]>;
   bulkUpdate(inputs: BulkUpdateInput, now: string): Promise<readonly Task[]>;
-  importTasks(tasks: AsyncIterable<Task>): Promise<number>;
-  exportTasks(): AsyncIterable<Task>;
+  importTasks(tasks: AsyncIterable<BackupTask>): Promise<number>;
+  exportTasks(): AsyncIterable<BackupTask>;
 }

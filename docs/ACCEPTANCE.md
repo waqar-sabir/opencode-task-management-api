@@ -8,8 +8,8 @@ Covers the v2.0 API (PostgreSQL foundation) and the v1.3 dashboard client.
 
 | Layer | How |
 | --- | --- |
-| Automated (API) | `npm run verify` — lint, typecheck, 265 tests |
-| Automated (dashboard) | `npm run verify:dashboard` — lint, typecheck, 27 tests |
+| Automated (API) | `npm run verify` — lint, typecheck, 271 tests |
+| Automated (dashboard) | `npm run verify:dashboard` — lint, typecheck, 61 tests |
 | HTTP contract | Supertest against `createApp` with a fresh isolated PostgreSQL schema |
 | Persistence | Temporary PostgreSQL schemas per test |
 | Dashboard behavior | Vitest + Testing Library + jsdom with a mocked `fetch` |
@@ -250,3 +250,56 @@ this section records the current schema version 3 and extension contract.
 
 Restore clock-skew regression: editing/completing a future-dated restored task
 preserves timestamp ordering rather than producing a backup that cannot be restored.
+
+
+## Phase 9 verification — 2026-12-16
+
+Current release: v2.2, migration version 4. Earlier sections are historical evidence
+for prior phases. Phase 9 adds durable subtasks at the user's request; no browser-only
+subtask content is used.
+
+- Full verification: 271 API tests and 61 dashboard tests, lint and type checking.
+- ST1–ST4: `tests/integration/subtasks.test.ts` covers validated CRUD, parent scoping,
+  independent completion/reopen, 49+two concurrent creates (one 201, one 409),
+  cascading deletion, reconnection, nested backups, and atomic conflict rollback.
+  Existing task-only backup tests remain green.
+- UI14–UI20: `dashboard/src/Enhanced.test.tsx` exercises real dnd-kit keyboard
+  sorting, move buttons, reload persistence, preference sanitization and storage
+  failure, keyboard typing/dialog guards, confirmation, durable checklist CRUD,
+  metadata editing, on-demand unfiltered analytics, and retry.
+- Library/client tests cover collection bounds, invalid presets, private-field
+  omission, local calendar/date conversion, creation-cohort calculations, cursor
+  traversal, repeated/invalid cursors and the 10,000-task cap.
+- API core coverage (including the new subtask repository): 98.55% statements,
+  94.82% branches, 100% functions and lines. Dashboard api/lib coverage: 94.73%
+  statements, 90.36% branches, 96.36% functions, 95.53% lines.
+- Production API/dashboard builds pass. The dashboard lockfile includes dnd-kit
+  and compatible cross-spawn/minimatch tooling fixes; dashboard npm audit reports
+  zero vulnerabilities after those fixes.
+
+Manual browser verification used synthetic tasks in an isolated PostgreSQL test
+schema, a temporary API on 127.0.0.1:3001, and Vite on 127.0.0.1:5174. Both servers
+were stopped and the test schema was removed afterward.
+
+- Desktop (905px default viewport): pointer drag changed display order; subtask
+  creation/checking used the real API; presets and Light theme survived reload;
+  help trapped Tab focus and Escape restored focus; analytics showed 6 tasks,
+  2 completed and 33% complete with accurate priority/deadline counts.
+- At 360px: document width remained exactly 360px in light and dark modes. A
+  compressed-filter issue was corrected by wrapping selects; measured select
+  widths became 145px/145px/190px. Checklists and analytics remained usable.
+- Browser console contained no errors or warnings. Loaded browser CSS confirmed
+  reduced-motion overrides, including `transition:none!important` for sortable
+  rows. OS-level motion preference was not changed or actively emulated.
+- Screenshots: `docs/dashboard.png` (workspace/checklists/custom order) and
+  `docs/dashboard-analytics.png` (analytics). Temporary mobile screenshots were
+  also inspected during verification.
+
+
+Phase 9 performance recheck: the isolated benchmark restored 10,000 parent tasks
+and 1,000 durable subtasks with no lost children. All existing budgets passed:
+deep cursor p95 7.7 ms; CRUD p95 range 5.2–15.9 ms; list/search p95 at most 30.8 ms.
+Bulk create (100) p95 was 20.8 ms. A 3,165,972-byte backup exported in 367 ms and
+restored in 1,587 ms; observed combined client/server RSS peak was 283.3 MiB.
+Priority/due-date indexes were selected. Benchmark truncation uses CASCADE only
+inside its generated temporary schema so the child foreign key remains compatible.
