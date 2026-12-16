@@ -12,6 +12,8 @@ describe("createTaskSchema", () => {
     expect(createTaskSchema.parse({ title: "  Prepare notes  " })).toEqual({
       title: "Prepare notes",
       description: "",
+      priority: "medium",
+      dueAt: null,
     });
   });
 

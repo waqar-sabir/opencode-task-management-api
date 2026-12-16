@@ -12,6 +12,9 @@ describe("loadConfig", () => {
       databaseSsl: false,
       databasePoolMax: 10,
       logLevel: "info",
+      rateLimitEnabled: true,
+      rateLimitMax: 600,
+      rateLimitWindowMs: 60000,
     });
   });
 
@@ -32,6 +35,27 @@ describe("loadConfig", () => {
     expect(config.databaseSsl).toBe(true);
     expect(config.databasePoolMax).toBe(25);
     expect(config.logLevel).toBe("debug");
+  });
+
+  it("reads rate limit settings", () => {
+    expect(
+      loadConfig({
+        RATE_LIMIT_ENABLED: "false",
+        RATE_LIMIT_MAX: "10",
+        RATE_LIMIT_WINDOW_MS: "1500",
+      }),
+    ).toMatchObject({
+      rateLimitEnabled: false,
+      rateLimitMax: 10,
+      rateLimitWindowMs: 1500,
+    });
+  });
+  it.each([
+    { RATE_LIMIT_ENABLED: "yes" },
+    { RATE_LIMIT_MAX: "0" },
+    { RATE_LIMIT_WINDOW_MS: "0" },
+  ])("rejects invalid rate limiting %o", (env) => {
+    expect(() => loadConfig(env)).toThrow(/RATE_LIMIT/);
   });
 
   it("returns a frozen object", () => {

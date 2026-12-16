@@ -7,6 +7,8 @@ export interface Task {
   readonly id: string;
   readonly title: string;
   readonly description: string;
+  readonly priority: "low" | "medium" | "high";
+  readonly dueAt: string | null;
   readonly status: TaskStatus;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -41,11 +43,15 @@ export interface ListTasksParams {
 }
 
 export interface CreateTaskInput {
+  readonly priority?: Task["priority"];
+  readonly dueAt?: string | null;
   readonly title: string;
   readonly description: string;
 }
 
 export interface UpdateTaskInput {
+  readonly priority?: Task["priority"];
+  readonly dueAt?: string | null;
   readonly title?: string;
   readonly description?: string;
 }

@@ -5,6 +5,8 @@ export interface TaskRow {
   readonly id: string;
   readonly title: string;
   readonly description: string;
+  readonly priority: Task["priority"];
+  readonly due_at: Date | string | null;
   readonly search_title: string;
   readonly search_description: string;
   readonly status: string;
@@ -30,10 +32,11 @@ export function toTask(row: TaskRow): Task {
     id: row.id,
     title: row.title,
     description: row.description,
+    priority: row.priority,
+    dueAt: row.due_at === null ? null : toIso(row.due_at),
     status: toStatus(row.status),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
-    completedAt:
-      row.completed_at === null ? null : toIso(row.completed_at),
+    completedAt: row.completed_at === null ? null : toIso(row.completed_at),
   };
 }

@@ -62,6 +62,8 @@ describe("create and find", () => {
       id: input.id,
       title: "Write release notes",
       description: "Draft",
+      priority: "medium",
+      dueAt: null,
       status: "todo",
       createdAt: T1,
       updatedAt: T1,
@@ -384,7 +386,9 @@ describe("database constraints", () => {
   });
 
   it("rejects a description over 2000 characters", async () => {
-    await expect(insertRaw({ description: "x".repeat(2001) })).rejects.toThrow();
+    await expect(
+      insertRaw({ description: "x".repeat(2001) }),
+    ).rejects.toThrow();
   });
 
   it("counts astral description characters as code points", async () => {

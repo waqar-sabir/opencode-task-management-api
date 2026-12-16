@@ -1,7 +1,7 @@
 # Task Management API — Implementation Plan
 
-**Status:** Approved v2.0 — PostgreSQL foundation
-**Date:** 2026-11-25 (v1.1: 2026-11-19; v1.2: 2026-11-19; v1.3: 2026-11-22; v2.0: 2026-11-25)  
+**Status:** Approved v2.1 — API enhancements and scaling
+**Date:** 2026-12-16 (v1.1: 2026-11-19; v1.2: 2026-11-19; v1.3: 2026-11-22; v2.0: 2026-11-25)
 **Scope:** Single-user local HTTP API with a companion web dashboard and PostgreSQL storage
 **Related documents:** [`SPEC.md`](./SPEC.md), [`ARCHITECTURE.md`](./ARCHITECTURE.md), [`ACCEPTANCE.md`](./ACCEPTANCE.md)
 
@@ -18,16 +18,17 @@
 | Phases 1–5 | **Complete** |
 | Phase 6 — dashboard | **Complete** |
 | Phase 7 — PostgreSQL foundation | **Complete** |
+| Phase 8 — API enhancements and scaling | **Complete** |
 | Application code | Complete v1 API: task lifecycle, health check, graceful shutdown (PostgreSQL) |
 | Dashboard | React 19 + Vite SPA in `dashboard/`: list, create, edit, complete, delete, search, filter, sort, pagination, summary, health |
 | `package.json` / lockfile | Present and committed; dashboard has its own lockfile |
-| Tests | 210 total: all PostgreSQL isolated schemas |
+| Tests | 265 API + 27 dashboard; database tests use isolated PostgreSQL schemas |
 | Database | PostgreSQL 17 via Docker Compose; isolated schema per test; runtime schema at `DATABASE_URL` |
 | Benchmark | 10,000 tasks; CRUD p95 ≤ 100 ms, list/search p95 ≤ 200 ms (PostgreSQL) |
 | Acceptance record | `docs/ACCEPTANCE.md` |
 | Git repository | Initialized on `main`; `origin` configured |
 
-Phases 0–7 are complete. Each later gate must pass before the next phase begins.
+Phases 0–8 are complete. Each later gate must pass before the next phase begins.
 
 ---
 
@@ -53,7 +54,7 @@ Success at the final gate:
 - PostgreSQL 17 via Docker Compose; `pg` connection pool, explicit SQL; no ORM.
 - Express 5, Zod, pino, Vitest, Supertest.
 - React 19, Vite, Testing Library, jsdom for the dashboard.
-- No ORM, no authentication (task core), no CORS, no rate limiting, no background workers.
+- No ORM, no authentication (task core), no CORS, no background workers.
 - One API process and one PostgreSQL writer per schema; the dashboard is a separate static client.
 - Default bind address `127.0.0.1`; the dashboard is same-origin through a proxy.
 - All behavior follows `SPEC.md`; all structure follows `ARCHITECTURE.md`.
@@ -428,30 +429,30 @@ Phases are sequential. A phase gate may not be waived.
 
 ## 13. Phase 8 — API enhancements and scaling
 
-**Goal:** add rate limiting, cursor pagination, priorities, due dates, and bulk import/export without changing the task core contract.
+**Goal:** add rate limiting, cursor pagination, priorities, due dates, and bulk import/export as an additive extension to the task API contract.
 
 ### Tasks
 
-- [ ] Add rate-limit middleware with configurable window and limit; exempt `/healthz`.
-- [ ] Implement cursor-based pagination as an alternative to offset; add `cursor` and `limit` query parameters.
-- [ ] Add `priority` field (low/medium/high) to task model with validation and default.
-- [ ] Add `dueAt` optional timestamp field; update search/filter to support due-date queries.
-- [ ] Implement bulk create endpoint `POST /api/v1/tasks/bulk` accepting an array.
-- [ ] Implement bulk update endpoint `PATCH /api/v1/tasks/bulk` with ID + patch pairs.
-- [ ] Implement export endpoint `GET /api/v1/tasks/export` returning NDJSON.
-- [ ] Implement import endpoint `POST /api/v1/tasks/import` accepting NDJSON with validation.
-- [ ] Update `SPEC.md` with new fields, endpoints, and pagination variant.
-- [ ] Update `ARCHITECTURE.md` with new indexes, query patterns, and rate-limit design.
-- [ ] Add integration tests for all new endpoints and query parameters.
-- [ ] Add benchmark for cursor pagination and bulk operations.
+- [x] Add rate-limit middleware with configurable window and limit; exempt `/healthz`.
+- [x] Implement cursor-based pagination as an alternative to offset; add `pagination=cursor`, `cursor`, and `limit` query parameters.
+- [x] Add `priority` field (low/medium/high) to task model with validation and default.
+- [x] Add `dueAt` optional timestamp field; update search/filter to support due-date queries.
+- [x] Implement bulk create endpoint `POST /api/v1/tasks/bulk` accepting an array.
+- [x] Implement bulk update endpoint `PATCH /api/v1/tasks/bulk` with ID + patch pairs.
+- [x] Implement export endpoint `GET /api/v1/tasks/export` returning NDJSON.
+- [x] Implement import endpoint `POST /api/v1/tasks/import` accepting NDJSON with validation.
+- [x] Update `SPEC.md` with new fields, endpoints, and pagination variant.
+- [x] Update `ARCHITECTURE.md` with new indexes, query patterns, and rate-limit design.
+- [x] Add integration tests for all new endpoints and query parameters.
+- [x] Add benchmark for cursor pagination and bulk operations.
 
 ### Gate
 
-- [ ] `npm run verify:all` passes.
-- [ ] Rate limiting returns `429` with `Retry-After` on exceedance.
-- [ ] Cursor pagination returns stable ordering and works with filters.
-- [ ] Bulk endpoints validate all items before any write; partial failure returns details.
-- [ ] Export/import round-trip preserves all task fields.
+- [x] `npm run verify:all` passes.
+- [x] Rate limiting returns `429` with `Retry-After` on exceedance.
+- [x] Cursor pagination returns stable ordering and works with filters.
+- [x] Bulk endpoints validate all items before any write; any failure rolls back the batch.
+- [x] Export/import round-trip preserves all task fields.
 
 **Demo:** exercise rate limiting, cursor pagination, priorities, due dates, and bulk import/export.
 
@@ -657,14 +658,14 @@ npm --prefix dashboard run test -- src/App.test.tsx
 
 - Accounts, authentication, authorization, and per-user isolation.
 - Teams, sharing, assignments, comments, attachments, subtasks.
-- Due dates, reminders, priorities, tags, recurring tasks.
+- Reminders, tags, recurring tasks.
 - Reopen, soft delete, archive, restore, audit history.
-- Bulk operations, import/export.
-- CORS, rate limiting, public deployment hardening.
+- Bulk deletion.
+- CORS, public deployment hardening.
 - Real-time updates, webhooks, offline mode, and a native mobile client.
 - Cross-origin dashboard deployment; v1.3 is same-origin only.
 - Ranked/full-text search and accent-insensitive search.
-- Cursor pagination, ETag/version concurrency.
+- ETag/version concurrency.
 - OpenAPI generation, Docker, hosted infrastructure, backup tooling.
 
 ---

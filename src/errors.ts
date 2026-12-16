@@ -5,6 +5,7 @@ export type ErrorCode =
   | "PAYLOAD_TOO_LARGE"
   | "UNSUPPORTED_MEDIA_TYPE"
   | "STORAGE_UNAVAILABLE"
+  | "RATE_LIMITED"
   | "INTERNAL_ERROR";
 
 export const ERROR_STATUS: Record<ErrorCode, number> = {
@@ -15,6 +16,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   UNSUPPORTED_MEDIA_TYPE: 415,
   STORAGE_UNAVAILABLE: 503,
   INTERNAL_ERROR: 500,
+  RATE_LIMITED: 429,
 };
 
 export type ValidationDetail = {

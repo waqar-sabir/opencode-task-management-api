@@ -1,8 +1,16 @@
+import { once } from "node:events";
+import { stageImport } from "../middleware/ndjson.js";
 import { Router, type Request } from "express";
 
 import { AppError } from "../errors.js";
-import { listTasksQuerySchema } from "../schemas/list-tasks.js";
 import {
+  listTasksQuerySchema,
+  cursorQuerySchema,
+} from "../schemas/list-tasks.js";
+import {
+  emptyQuerySchema,
+  bulkCreateSchema,
+  bulkUpdateSchema,
   createTaskSchema,
   taskIdSchema,
   updateTaskSchema,
@@ -24,6 +32,54 @@ function rejectRequestBody(request: Request): void {
 export function createTaskRouter(service: TaskService): Router {
   const router = Router();
 
+  router.post("/bulk", async (request, response) => {
+    emptyQuerySchema.parse(request.query);
+    const items = await service.bulkCreate(
+      bulkCreateSchema.parse(request.body),
+    );
+    response.status(201).json({ items });
+  });
+  router.patch("/bulk", async (request, response) => {
+    emptyQuerySchema.parse(request.query);
+    const items = await service.bulkUpdate(
+      bulkUpdateSchema.parse(request.body),
+    );
+    response.json({ items });
+  });
+  router.post("/import", async (request, response) => {
+    emptyQuerySchema.parse(request.query);
+    const staged = await stageImport(request);
+    try {
+      // Stop before opening a transaction when the client has already disconnected.
+      if (response.destroyed) return;
+      const imported = await service.importTasks(staged.records());
+      response.status(201).json({ imported });
+    } finally {
+      await staged.cleanup();
+    }
+  });
+  router.get("/export", async (request, response) => {
+    rejectRequestBody(request);
+    emptyQuerySchema.parse(request.query);
+    const controller = new AbortController();
+    const closed = () => controller.abort();
+    response.once("close", closed);
+    try {
+      response.type("application/x-ndjson");
+      for await (const task of service.exportTasks()) {
+        if (controller.signal.aborted) break;
+        if (!response.write(JSON.stringify(task) + "\n")) {
+          await once(response, "drain", { signal: controller.signal });
+        }
+      }
+      if (!response.destroyed) response.end();
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+    } finally {
+      response.off("close", closed);
+    }
+  });
+
   router.post("/", async (request, response) => {
     const input = createTaskSchema.parse(request.body);
     const task = await service.createTask(input);
@@ -32,6 +88,12 @@ export function createTaskRouter(service: TaskService): Router {
   });
 
   router.get("/", async (request, response) => {
+    if (request.query.pagination === "cursor") {
+      response.json(
+        await service.listCursor(cursorQuerySchema.parse(request.query)),
+      );
+      return;
+    }
     const query = listTasksQuerySchema.parse(request.query);
     const page = await service.listTasks(query);
 

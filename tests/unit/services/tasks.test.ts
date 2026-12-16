@@ -14,6 +14,8 @@ function task(overrides: Partial<Task> = {}): Task {
     id: "0f6a4a3e-1f2b-4a3c-9d4e-5f6a7b8c9d0e",
     title: "Task",
     description: "",
+    priority: "medium",
+    dueAt: null,
     status: "todo",
     createdAt: NOW,
     updatedAt: NOW,
@@ -37,6 +39,13 @@ function fakeRepository(
     ),
     findById: vi.fn(async () => null),
     list: vi.fn(async () => ({ items: [], total: 0 })),
+    listCursor: vi.fn(async () => []),
+    bulkCreate: vi.fn(async () => []),
+    bulkUpdate: vi.fn(async () => []),
+    importTasks: vi.fn(async () => 0),
+    exportTasks: async function* () {
+      yield task();
+    },
     updateContent: vi.fn(async () => null),
     delete: vi.fn(async () => false),
     complete: vi.fn(async () => null),
@@ -58,6 +67,8 @@ describe("createTask", () => {
     const created = await service.createTask({
       title: "Prepare notes",
       description: "",
+      priority: "medium",
+      dueAt: null,
     });
 
     expect(created.id).toMatch(
@@ -69,6 +80,8 @@ describe("createTask", () => {
       id: created.id,
       title: "Prepare notes",
       description: "",
+      priority: "medium",
+      dueAt: null,
       createdAt: NOW,
       updatedAt: NOW,
     });

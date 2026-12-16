@@ -445,3 +445,13 @@ Before requesting a review, ensure:
 *Plan generated for GitHub Actions CI/CD pipeline. No code changes to the existing Express + PostgreSQL implementation are required.*
 Last updated : 2026-11-22
 Last triggered: Sat Nov 21 23:55:39 UTC 2026
+
+
+## Phase 8 configuration
+
+The API remains a single local process. RATE_LIMIT_ENABLED=true,
+RATE_LIMIT_MAX=600, RATE_LIMIT_WINDOW_MS=60000 apply per IP; health is exempt.
+Reverse-proxy trust remains disabled. Restore needs writable OS temporary storage
+for private staging files, with a maximum 128 MiB input and 10,000 records.
+Existing migrations run forward to version 3; back up the database before upgrades.
+The existing CI API tests cover Phase 8 using isolated PostgreSQL schemas.

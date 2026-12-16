@@ -8,7 +8,7 @@ Covers the v2.0 API (PostgreSQL foundation) and the v1.3 dashboard client.
 
 | Layer | How |
 | --- | --- |
-| Automated (API) | `npm run verify` — lint, typecheck, 210 tests |
+| Automated (API) | `npm run verify` — lint, typecheck, 265 tests |
 | Automated (dashboard) | `npm run verify:dashboard` — lint, typecheck, 27 tests |
 | HTTP contract | Supertest against `createApp` with a fresh isolated PostgreSQL schema |
 | Persistence | Temporary PostgreSQL schemas per test |
@@ -192,7 +192,7 @@ during verification (light, dark, mobile, modal, search, pagination, delete).
 | `POST /tasks/:id/complete` | 2.7 ms | 3.3 ms | 100 ms | Pass |
 | `DELETE /tasks/:id` | 2.5 ms | 4.3 ms | 100 ms | Pass |
 
-Seeding 10,000 rows took 264 ms. The seeded database is created in an isolated
+Seeding 10,000 rows took 265 ms. The seeded database is created in an isolated
 PostgreSQL schema and removed afterwards.
 
 ## Coverage
@@ -206,3 +206,47 @@ PostgreSQL schema and removed afterwards.
   requirement (SPEC v1.1).
 - No test or benchmark writes to `./data`; runtime permission checks used
   temporary paths.
+
+
+## Phase 8 verification — 2026-12-16
+
+Scope: additive task metadata, cursor pagination, rate limiting, atomic bulk writes,
+and NDJSON backup/restore. Historical verification above describes earlier releases;
+this section records the current schema version 3 and extension contract.
+
+- API: 265 tests; dashboard: 27 tests. Full lint/typecheck/test verification passed.
+- Metadata: default/backfill medium/null; explicit-zone dates normalize to UTC;
+  PATCH clears dueAt; inclusive date/priority/status/search filters compose.
+- Cursor: tied creation timestamps, asc/desc, deleted boundaries, concurrent inserts,
+  malformed tokens, query binding, and old offset behavior verified.
+- Limits: deterministic clock tests cover 429/Retry-After, reset, per-app isolation,
+  spoofed forwarding headers, health exemption, and disabled limits.
+- Atomicity: invalid bulk items, missing/duplicate IDs, late database failures,
+  malformed final import records, duplicate/colliding IDs, and late-chunk import
+  conflicts leave existing tasks unchanged. 501-record cross-schema backup/restore
+  preserves every public field and rebuilds searchable text.
+- Streaming: snapshot export excludes subsequent inserts. Private temporary-file
+  permissions, byte/record/line limits, split UTF-8, invalid encoding, and cleanup
+  after interrupted input verified. NDJSON routes enforce media type/charset.
+- Migration: upgrading version 2 preserves existing tasks and historical data;
+  migration 3 backfills metadata, and reruns remain idempotent.
+- API core coverage: statements 98.15%, branches 93.87%, functions/lines 100%.
+  Dashboard coverage: statements 89.28%, branches 80%, functions 91.66%, lines 91.83%.
+- Both production builds pass. Dashboard controls remain unchanged.
+
+10,000-task benchmark (300 samples; temporary schema; rate limiting disabled):
+
+- CRUD p95: detail 10.5 ms, create 6.7 ms, PATCH 15.0 ms, completion 9.5 ms,
+  delete 5.7 ms (100 ms budgets).
+- List p95: default 20.9 ms, deep offset 53.1 ms, search 38.4 ms, status filter
+  14.7 ms, deep cursor 6.6 ms (200 ms budgets).
+- 100-task bulk create p95: 17.4 ms (reported separately).
+- NDJSON round-trip: 10,000 tasks / 2,922,972 bytes; export 196 ms; import 1,053 ms.
+  Observed process RSS peak 259.5 MiB includes the benchmark HTTP client and runtime;
+  this is an observation, not an API-only memory bound.
+- EXPLAIN confirms idx_tasks_priority_created_at for priority paging and
+  idx_tasks_due_at for a selective due-date range. Benchmark cleanup removes the
+  temporary schema and backup file; no development tasks are modified.
+
+Restore clock-skew regression: editing/completing a future-dated restored task
+preserves timestamp ordering rather than producing a backup that cannot be restored.

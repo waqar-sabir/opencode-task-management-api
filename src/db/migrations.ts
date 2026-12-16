@@ -62,6 +62,17 @@ export const migrations: readonly Migration[] = [
         ON integration_events (provider, status, created_at ASC);
     `,
   },
+  {
+    version: 3,
+    name: "task_metadata",
+    sql: `
+      ALTER TABLE tasks ADD COLUMN priority text NOT NULL DEFAULT 'medium'
+        CHECK (priority IN ('low', 'medium', 'high'));
+      ALTER TABLE tasks ADD COLUMN due_at timestamptz;
+      CREATE INDEX idx_tasks_priority_created_at ON tasks (priority, created_at DESC, id DESC);
+      CREATE INDEX idx_tasks_due_at ON tasks (due_at) WHERE due_at IS NOT NULL;
+    `,
+  },
 ];
 
 type Queryable = Pick<Pool | PoolClient, "query">;
