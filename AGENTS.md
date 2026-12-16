@@ -68,7 +68,7 @@ tests/
 - Validate every body, query, and param with Zod. Derive types via `z.infer`; do not hand-write duplicate interfaces.
 - Keep `services/` free of Express types and I/O concerns; pass plain objects in and out.
 - Validate env in `config.ts` with Zod at startup and fail fast. Do not touch `process.env` elsewhere.
-- JSON errors: `{ "error": { "code", "message", "details"? } }`. Use 400 for validation, 404 for missing, 413 for an oversized body, 415 for a wrong media type, 409 for a uniqueness or reference constraint violation (CONFLICT), 502 for a connector error (CONNECTOR_ERROR), 503 for unavailable storage (STORAGE_UNAVAILABLE), and 500 for unexpected failures.
+- JSON errors: `{ "error": { "code", "message", "details"? } }`. Use 400 for validation, 404 for missing, 413 for an oversized body, 415 for a wrong media type, 409 for a uniqueness or reference constraint violation (CONFLICT), 503 for unavailable storage (STORAGE_UNAVAILABLE), and 500 for unexpected failures.
 - Mount routes under `/api/v1`; expose `GET /healthz`.
 - Use UUIDs for IDs and ISO 8601 UTC strings for timestamps.
 

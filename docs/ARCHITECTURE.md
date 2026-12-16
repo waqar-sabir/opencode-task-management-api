@@ -1,6 +1,6 @@
 # Task Management API — Architecture
 
-**Status:** Approved v2.0 — PostgreSQL foundation; integration layer planned
+**Status:** Approved v2.0 — PostgreSQL foundation
 **Date:** 2026-11-18 (v1.1 dashboard update 2026-11-22)
 **Scope:** Single-user local HTTP API with a same-origin React dashboard
 **Related documents:** [`SPEC.md`](./SPEC.md), [`PLAN.md`](./PLAN.md), [`ACCEPTANCE.md`](./ACCEPTANCE.md)
@@ -11,7 +11,7 @@
 
 The system is a local, single-process HTTP API backed by PostgreSQL 17 via Docker
 Compose, plus a separate React dashboard that consumes the API from the same origin. It
-has no authentication, no external services (integrations are optional and isolated),
+has no authentication, no external services,
 and no multi-instance coordination. The architecture is optimized for correctness,
 explainability, and low operational overhead, not for horizontal scale.
 
@@ -20,7 +20,7 @@ Hard constraints from the approved specification:
 - Node.js 24 LTS.
 - TypeScript with strict settings.
 - PostgreSQL 17 is the only database; Docker Compose runs it locally; tests use an
-  isolated schema per test (BR-10, D2).
+  isolated schema per test (NFR-10, D2).
 - One task list per instance; no owner or tenant column.
 - Statuses are only `todo` and `completed`; completion is terminal.
 - No ORM, no CORS, no rate limiting, and no background workers.
@@ -369,7 +369,7 @@ const pool = new Pool({
   latest migration.
 - No down migrations in v1.
 - Migration 1 creates the table and both indexes.
-- Every test creates and drops an isolated schema; no test shares DB state (BR-10, D2).
+- Every test creates and drops an isolated schema; no test shares DB state (NFR-10, D2).
 
 ### 7.5 Repository contract
 

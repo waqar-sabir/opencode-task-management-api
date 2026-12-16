@@ -5,9 +5,6 @@ export type ErrorCode =
   | "PAYLOAD_TOO_LARGE"
   | "UNSUPPORTED_MEDIA_TYPE"
   | "STORAGE_UNAVAILABLE"
-  | "CONNECTOR_ERROR"
-  | "CONNECTOR_RATE_LIMITED"
-  | "UNAUTHORIZED"
   | "INTERNAL_ERROR";
 
 export const ERROR_STATUS: Record<ErrorCode, number> = {
@@ -17,9 +14,6 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
   STORAGE_UNAVAILABLE: 503,
-  CONNECTOR_ERROR: 502,
-  CONNECTOR_RATE_LIMITED: 429,
-  UNAUTHORIZED: 401,
   INTERNAL_ERROR: 500,
 };
 
@@ -76,13 +70,5 @@ export class AppError extends Error {
     cause?: unknown,
   ): AppError {
     return new AppError("STORAGE_UNAVAILABLE", message, { cause });
-  }
-
-  static connectorError(message = "Connector error"): AppError {
-    return new AppError("CONNECTOR_ERROR", message);
-  }
-
-  static connectorRateLimited(message = "Rate limited"): AppError {
-    return new AppError("CONNECTOR_RATE_LIMITED", message);
   }
 }

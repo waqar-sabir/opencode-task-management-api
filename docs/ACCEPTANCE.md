@@ -8,7 +8,7 @@ Covers the v2.0 API (PostgreSQL foundation) and the v1.3 dashboard client.
 
 | Layer | How |
 | --- | --- |
-| Automated (API) | `npm run verify` — lint, typecheck, 223 tests |
+| Automated (API) | `npm run verify` — lint, typecheck, 210 tests |
 | Automated (dashboard) | `npm run verify:dashboard` — lint, typecheck, 27 tests |
 | HTTP contract | Supertest against `createApp` with a fresh isolated PostgreSQL schema |
 | Persistence | Temporary PostgreSQL schemas per test |

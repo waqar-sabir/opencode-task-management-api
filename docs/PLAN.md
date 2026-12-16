@@ -1,8 +1,8 @@
 # Task Management API — Implementation Plan
 
-**Status:** Approved v2.0 — PostgreSQL foundation; integration layer planned  
+**Status:** Approved v2.0 — PostgreSQL foundation
 **Date:** 2026-11-25 (v1.1: 2026-11-19; v1.2: 2026-11-19; v1.3: 2026-11-22; v2.0: 2026-11-25)  
-**Scope:** Single-user local HTTP API with a companion web dashboard, PostgreSQL storage, and a planned provider integration layer  
+**Scope:** Single-user local HTTP API with a companion web dashboard and PostgreSQL storage
 **Related documents:** [`SPEC.md`](./SPEC.md), [`ARCHITECTURE.md`](./ARCHITECTURE.md), [`ACCEPTANCE.md`](./ACCEPTANCE.md)
 
 ---
@@ -33,18 +33,17 @@ Phases 0–7 are complete. Each later gate must pass before the next phase begin
 
 ## 2. Objective and definition of success
 
-**Objective:** deliver a local, single-user task management API and a companion React dashboard that satisfy `SPEC.md`, run with Node.js and PostgreSQL 17 via Docker Compose, and need no external services for task CRUD. Integration connectors (GitHub, Google Tasks, Slack, Notion, MCP, n8n) are developed as independent modules in later phases.
+**Objective:** deliver a local, single-user task management API and a companion React dashboard that satisfy `SPEC.md`, run with Node.js and PostgreSQL 17 via Docker Compose, and need no external services for task CRUD.
 
 Success at the final gate:
 
-1. All acceptance criteria in `SPEC.md` §15–§18 pass.
+1. All acceptance criteria in `SPEC.md` §15 pass.
 2. `npm ci`, `npm --prefix dashboard ci`, and `npm run verify:all` pass from a clean clone.
 3. Core API logic coverage is at least 85%; dashboard `api`/`lib` coverage is at least 80%.
 4. The README lets a new reviewer run the API and dashboard and exercise every feature in under 10 minutes.
 5. Data survives a restart; database schemas are recreated by migration.
 6. No out-of-scope feature, secret, or real customer data is present in the task core.
 7. `AGENTS.md` matches the implemented runtime, storage, commands, and dashboard.
-8. Integration connector scaffolding is present and follows the contract specified in §18 of `SPEC.md`.
 
 ---
 
@@ -59,7 +58,6 @@ Success at the final gate:
 - Default bind address `127.0.0.1`; the dashboard is same-origin through a proxy.
 - All behavior follows `SPEC.md`; all structure follows `ARCHITECTURE.md`.
 - Do not add features that are not in `SPEC.md`.
-- Integration connector logic never imports task services or repositories.
 
 ---
 
@@ -74,12 +72,11 @@ Success at the final gate:
 | **4** | Hardening and operations | FR-10; NFR-4, NFR-5 | Health, shutdown, error mapping, security tests |
 | **5** | Verification and release docs | All | Full acceptance and documentation review |
 | **6** | Dashboard client | FR-12; BR-9; NFR-11–13; UI1–UI13 | Dashboard build, lint, typecheck, tests, and manual browser verification |
-| **7** | PostgreSQL foundation | D2–D18; BR-6, BR-8, BR-10; NFR-1–10 | All 210 tests pass; `npm run verify:all` green; Docker Compose Postgres 17 |
-| **8** | Integration layer | §18 of SPEC.md; connector contract; BR-10, BR-11 | Google Tasks connector green; npm verify:all passes; secrets encrypted at rest |
-| **9** | API enhancements and scaling | FR-11–13; NFR-9, NFR-10 | Rate limiting, cursor pagination, priorities, bulk import/export |
-| **10** | Enhanced dashboard and UI | FR-12; NFR-11–13; UI4–UI13 | Subtasks, drag-and-drop, keyboard shortcuts, presets, analytics |
-| **11** | Operations and deployment | NFR-8–10 | Docker production, health checks, CI/CD, monitoring, deployment docs |
-| **12** | Finalization and documentation | All | Acceptance criteria verification, final docs, release candidate |
+| **7** | PostgreSQL foundation | D2; BR-6, BR-8; NFR-1–10 | All 210 tests pass; `npm run verify:all` green; Docker Compose Postgres 17 |
+| **8** | API enhancements and scaling | Proposed specification extension; NFR-9, NFR-10 | Rate limiting, cursor pagination, priorities, bulk import/export |
+| **9** | Enhanced dashboard and UI | FR-12; NFR-11–13; UI4–UI13 | Subtasks, drag-and-drop, keyboard shortcuts, presets, analytics |
+| **10** | Operations and deployment | NFR-8–10 | Docker production, health checks, CI/CD, monitoring, deployment docs |
+| **11** | Finalization and documentation | All | Acceptance criteria verification, final docs, release candidate |
 
 Phases are sequential. A phase gate may not be waived.
 
@@ -130,7 +127,7 @@ Phases are sequential. A phase gate may not be waived.
 
 - [x] Implement `src/config.ts` with Zod-validated environment values and defaults.
 - [x] Fail startup on invalid config; warn when `HOST` is not loopback (detection in `config.ts`; the warning is emitted by `server.ts` in Phase 2).
-- [x] Implement `src/errors.ts` with stable error codes (`VALIDATION_ERROR`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `STORAGE_UNAVAILABLE`, `CONNECTOR_ERROR`, `UNAUTHORIZED`, `INTERNAL_ERROR`).
+- [x] Implement `src/errors.ts` with stable error codes (`VALIDATION_ERROR`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `STORAGE_UNAVAILABLE`, `INTERNAL_ERROR`).
 - [x] Define `Task`, `TaskStatus`, `CreateTaskRecord`, `TaskContentPatch`, `TaskListQuery`, and `TaskRepository` in `src/repositories/task-repository.ts`.
 - [x] Implement `src/db/connection.ts`:
   - resolve `DATABASE_URL`;
@@ -395,41 +392,9 @@ Phases are sequential. A phase gate may not be waived.
 
 ---
 
-## 13. Phase 8 — Integration layer
-
-**Goal:** deliver independent integration connectors (GitHub, Google Tasks, Slack, Notion, MCP, n8n) that communicate through a transactional outbox and never couple provider logic to the task service.
-
-### Tasks
-
-- [x] Define connector contract in `SPEC.md` §18: validated config/secrets, normalized data output, no task service import
-- [x] Implement Google Tasks connector: OAuth 2.0, task retrieval, cursor-based sync
-- [ ] Implement GitHub connector: repository API, issue/label mapping, webhook handling
-- [ ] Implement Slack connector: Messages API, channels, reactions, button endpoints
-- [ ] Implement Notion connector: Blocks API, database queries, page updates
-- [ ] Implement MCP connector: stdio-based protocol, task list/events
-- [ ] Implement n8n connector: REST API, workflow triggers, webhook endpoints
-- [x] Implement event dispatcher: Postgres outbox with `FOR UPDATE SKIP LOCKED`, retries, dead-letter queue
-- [x] Add `INTEGRATIONS_SECRET_KEY` to env configuration
-- [x] Update `src/config.ts` with integration config validation
-- [ ] Write unit tests for each connector's normalize/de-normalize functions
-- [ ] Write integration tests for outbox dispatch and retry logic
-- [x] Document error codes: CONNECTOR_ERROR 502, CONNECTOR_RATE_LIMITED 429
-
-### Gate
-
-- [ ] Google Tasks connector greenfield implementation passes unit tests
-- [ ] Outbox dispatch reliability ≥ 99% over 1000 attempts
-- [ ] No connector logic imports task services or repositories
-- [ ] `npm run verify:all` passes with all connectors stubbed
-- [ ] `INTEGRATIONS_SECRET_KEY` validation fails fast on startup
-
-**Demo:** configure `INTEGRATIONS_SECRET_KEY`, run `npm run db:up`, then attempt Google Tasks connector init.
-
----
-
 ## 12. Phase 7 — PostgreSQL foundation
 
-**Goal:** migrate the task API from SQLite to PostgreSQL 17 with isolated schemas per test, then establish the independent integration layer boundary.
+**Goal:** migrate the task API from SQLite to PostgreSQL 17 with isolated schemas per test.
 
 ### Tasks
 
@@ -443,9 +408,9 @@ Phases are sequential. A phase gate may not be waived.
 - [x] Add Docker Compose `db` service on port 5433.
 - [x] Add scripts: `db:up`, `db:down`, `db:logs`, `db:migrate`, `db:reset`.
 - [x] Update `.env.example` with `DATABASE_URL`/`TEST_DATABASE_URL`.
-- [x] Update `SPEC.md` to v2.0: PostgreSQL references, new decisions D2–D18, BR-10/BR-11.
+- [x] Update `SPEC.md` to v2.0: PostgreSQL references and decision D2.
 - [x] Update `docs/ARCHITECTURE.md`: replace SQLite references with PostgreSQL.
-- [x] Update `docs/PLAN.md`: add Phase 6.5 and integration phases.
+- [x] Update `docs/PLAN.md`: record the PostgreSQL foundation phase.
 - [x] Update `README.md`: PostgreSQL + Docker Compose setup commands.
 - [x] Update `AGENTS.md`: PostgreSQL baseline, commands, structure.
 
@@ -461,7 +426,7 @@ Phases are sequential. A phase gate may not be waived.
 
 ---
 
-## 14. Phase 9 — API enhancements and scaling
+## 13. Phase 8 — API enhancements and scaling
 
 **Goal:** add rate limiting, cursor pagination, priorities, due dates, and bulk import/export without changing the task core contract.
 
@@ -492,7 +457,7 @@ Phases are sequential. A phase gate may not be waived.
 
 ---
 
-## 15. Phase 10 — Enhanced dashboard and UI
+## 14. Phase 9 — Enhanced dashboard and UI
 
 **Goal:** deliver subtasks, drag-and-drop reordering, keyboard shortcuts, saved presets, dark mode refinements, and analytics in the dashboard without changing the API contract.
 
@@ -521,7 +486,7 @@ Phases are sequential. A phase gate may not be waived.
 
 ---
 
-## 16. Phase 11 — Operations and deployment
+## 15. Phase 10 — Operations and deployment
 
 **Goal:** production-ready Docker image, health checks, CI/CD pipeline, monitoring, and deployment documentation.
 
@@ -550,7 +515,7 @@ Phases are sequential. A phase gate may not be waived.
 
 ---
 
-## 17. Phase 12 — Finalization and documentation
+## 16. Phase 11 — Finalization and documentation
 
 **Goal:** verify all acceptance criteria, finalize documentation, cut release candidate, and clean repository.
 

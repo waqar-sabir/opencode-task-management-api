@@ -8,7 +8,8 @@ export interface Migration {
 
 /**
  * Forward-only migrations. Version 1 creates the task table and its indexes in
- * PostgreSQL. Version 2 adds the integration events outbox table.
+ * PostgreSQL. Version 2 is retained as historical schema compatibility; its
+ * table is unused after removal of the external-provider implementation.
  */
 export const migrations: readonly Migration[] = [
   {
