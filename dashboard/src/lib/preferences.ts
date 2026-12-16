@@ -1,24 +1,14 @@
-import type { SortField, SortOrder, StatusFilter, Task } from "../api/types";
+import type { Task } from "../api/types";
 export const PREFERENCES_KEY = "taskboard.preferences.v1";
 export type Theme = "system" | "light" | "dark";
 export type PriorityFilter = "all" | Task["priority"];
-export interface Preset {
-  id: string;
-  name: string;
-  status: StatusFilter;
-  priority: PriorityFilter;
-  sort: SortField;
-  order: SortOrder;
-  limit: number;
-}
 export interface Preferences {
   version: 1;
   theme: Theme;
   order: string[];
-  presets: Preset[];
 }
 export function defaultPreferences(): Preferences {
-  return { version: 1, theme: "system", order: [], presets: [] };
+  return { version: 1, theme: "system", order: [] };
 }
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -28,23 +18,6 @@ function oneOf<T extends string>(
   allowed: readonly T[],
 ): value is T {
   return typeof value === "string" && allowed.includes(value as T);
-}
-function preset(value: unknown): value is Preset {
-  return (
-    record(value) &&
-    typeof value.id === "string" &&
-    value.id.length > 0 &&
-    value.id.length <= 128 &&
-    typeof value.name === "string" &&
-    value.name.trim().length > 0 &&
-    Array.from(value.name).length <= 40 &&
-    oneOf(value.status, ["all", "todo", "completed"]) &&
-    oneOf(value.priority, ["all", "low", "medium", "high"]) &&
-    oneOf(value.sort, ["createdAt", "updatedAt", "title"]) &&
-    oneOf(value.order, ["asc", "desc"]) &&
-    typeof value.limit === "number" &&
-    [10, 20, 50, 100].includes(value.limit)
-  );
 }
 export function readPreferences(): Preferences {
   try {
@@ -58,27 +31,12 @@ export function readPreferences(): Preferences {
             typeof id === "string" && id.length > 0 && id.length <= 128,
         )
       : [];
-    const presets = Array.isArray(raw.presets)
-      ? raw.presets
-          .filter(preset)
-          .slice(0, 20)
-          .map((item) => ({
-            id: item.id,
-            name: item.name.trim(),
-            status: item.status,
-            priority: item.priority,
-            sort: item.sort,
-            order: item.order,
-            limit: item.limit,
-          }))
-      : [];
     return {
       version: 1,
       theme: oneOf(raw.theme, ["system", "light", "dark"])
         ? raw.theme
         : "system",
       order: [...new Set(ids)].slice(0, 10000),
-      presets,
     };
   } catch {
     return defaultPreferences();
@@ -93,15 +51,6 @@ export function writePreferences(value: Preferences): boolean {
         version: 1,
         theme: value.theme,
         order: value.order.slice(0, 10000),
-        presets: value.presets.map((item) => ({
-          id: item.id,
-          name: item.name,
-          status: item.status,
-          priority: item.priority,
-          sort: item.sort,
-          order: item.order,
-          limit: item.limit,
-        })),
       }),
     );
     return true;

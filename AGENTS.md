@@ -122,8 +122,7 @@ tests/
   duplicate IDs before writes; restore parents/children in one transaction.
 - Dashboard HTTP calls remain exclusively in api/client.ts, including analytics
   cursor traversal and subtask CRUD. Tests use mocked fetch and fresh trees.
-- Browser storage is limited to versioned appearance, ordering IDs, and named
-  non-text filter/sort/page-size presets. Never persist search strings, API task
+- Browser storage is limited to versioned appearance and ordering IDs. Never persist search strings, API task
   objects, subtask content, or analytics. Sanitize reads and tolerate quota errors.
 - Dragging changes visible-page display order only. Preserve pointer and keyboard
   sensors, explicit move buttons, live announcements, and reduced-motion behavior.

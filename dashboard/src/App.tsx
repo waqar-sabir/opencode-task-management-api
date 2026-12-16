@@ -1,5 +1,5 @@
 import { Analytics } from "./components/Analytics";
-import { WorkspaceControls, Presets } from "./components/WorkspaceControls";
+import { WorkspaceControls } from "./components/WorkspaceControls";
 import { ShortcutHelp } from "./components/ShortcutHelp";
 import {
   defaultPreferences,
@@ -339,38 +339,6 @@ export function App() {
               ) : null}
             </div>
 
-            <Presets
-              presets={preferences.presets}
-              fields={{
-                status: filters.status,
-                priority: filters.priority,
-                sort: filters.sort,
-                order: filters.order,
-                limit: filters.limit,
-              }}
-              onSave={(preset) =>
-                savePreferences({
-                  ...preferences,
-                  presets: [...preferences.presets, preset],
-                })
-              }
-              onApply={(preset) =>
-                applyFilters({
-                  q: "",
-                  status: preset.status,
-                  priority: preset.priority,
-                  sort: preset.sort,
-                  order: preset.order,
-                  limit: preset.limit,
-                })
-              }
-              onRemove={(id) =>
-                savePreferences({
-                  ...preferences,
-                  presets: preferences.presets.filter((item) => item.id !== id),
-                })
-              }
-            />
             <Toolbar
               priority={filters.priority}
               onPriorityChange={(priority) => applyFilters({ priority })}

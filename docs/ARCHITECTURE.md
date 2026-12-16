@@ -1179,8 +1179,7 @@ Future versions may add, behind the same architecture:
   Explicit up/down controls provide an additional alternative. All reorder actions
   affect only the visible page, never the server order or pagination membership.
 - Local storage uses taskboard.preferences.v1. Strict readers and explicit writers
-  allow only theme, bounded ordering IDs, and named status/priority/sort/page-size
-  presets. Search strings and API task/subtask objects are excluded. Storage errors
+  allow only theme and bounded ordering IDs. Search strings and API task/subtask objects are excluded. Storage errors
   fall back to in-memory state with a visible notice; settings can be reset.
 - Theme is system/light/dark via a root data attribute and CSS color tokens. System
   mode follows media queries; reduced-motion rules disable sorting transitions.

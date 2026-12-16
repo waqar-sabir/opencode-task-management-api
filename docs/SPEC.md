@@ -784,8 +784,7 @@ cascades. Subtask edits do not alter parent status or timestamps.
   repeatable-read snapshot; regular task responses are unchanged.
 - Dashboard: durable subtask CRUD; optional custom ordering of the visible page
   using drag handles and keyboard controls, without changing API order.
-- Persist only versioned display preferences: system/light/dark theme, order IDs,
-  and up to 20 named non-text filter/sort/page-size presets. Search text, task
+- Persist only versioned display preferences: system/light/dark theme and order IDs. Search text, task
   content, subtask content, and analytics are never persisted in browser storage.
   Provide clear reset controls and a notice when storage is unavailable.
 - Shortcuts: n=new, /=search, f=status filters, c=complete focused task,
@@ -812,7 +811,7 @@ cascades. Subtask edits do not alter parent status or timestamps.
 - UI14: durable checklist CRUD works after reload, including completed parents.
 - UI15: pointer and keyboard sorting plus move buttons reorder only visible tasks;
   stored ordering contains IDs only; API order and membership are unchanged.
-- UI16: named presets persist only allowlisted non-text fields; corrupt/blocked
+- UI16: display preferences persist only theme and ordering IDs; corrupt/blocked
   storage is tolerated, reset works, and search/task content never persists.
 - UI17: System/Light/Dark modes, 360px layout, visible focus, and reduced-motion
   overrides remain usable; destructive shortcuts require confirmation.

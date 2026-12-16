@@ -15,11 +15,11 @@ TASK_API_URL for a different local API. API requests live only in src/api/client
 No dashboard module imports backend source or accesses PostgreSQL.
 
 Features: task CRUD, metadata editing, search/status/priority filters, pagination,
-subtask checklists, visible-page drag-and-drop, named presets, System/Light/Dark
+subtask checklists, visible-page drag-and-drop, System/Light/Dark
 appearance, keyboard shortcuts, and on-demand analytics. Subtasks are durable API
 resources. Custom ordering stores only task IDs and never changes server order.
 
-Browser preferences use taskboard.preferences.v1. Presets exclude search strings;
+Browser preferences use taskboard.preferences.v1. Search strings are excluded;
 no task/subtask content or analytical dataset is persisted. Reset saved preferences
 from the workspace controls. Storage failures preserve session usability and show
 a notice. Analytics uses current API data and local calendar dates, not status history.

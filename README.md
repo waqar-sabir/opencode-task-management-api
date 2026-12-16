@@ -389,7 +389,6 @@ observed process memory (including the benchmark HTTP client) and filter query p
   (Space, arrows, Space; Escape cancels), and move-up/down buttons. This changes only
   the visible page. Changing filters/sort/page returns to API order; enable custom
   order again to reuse saved IDs. Server order and page membership are unchanged.
-- Save up to 20 named status/priority/sort/page-size presets. Search text is excluded.
   Appearance supports System, Light, and Dark. Only display preferences and ordering
   IDs are saved in this browser; task/subtask content and analytics never are.
 - **Reset display preferences** clears the saved configuration. A storage warning

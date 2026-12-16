@@ -76,7 +76,7 @@ Success at the final gate:
 | **6** | Dashboard client | FR-12; BR-9; NFR-11–13; UI1–UI13 | Dashboard build, lint, typecheck, tests, and manual browser verification |
 | **7** | PostgreSQL foundation | D2; BR-6, BR-8; NFR-1–10 | All 210 tests pass; `npm run verify:all` green; Docker Compose Postgres 17 |
 | **8** | API enhancements and scaling | Proposed specification extension; NFR-9, NFR-10 | Rate limiting, cursor pagination, priorities, bulk import/export |
-| **9** | Enhanced dashboard and UI | FR-12; NFR-11–13; UI4–UI13 | Subtasks, drag-and-drop, keyboard shortcuts, presets, analytics |
+| **9** | Enhanced dashboard and UI | FR-12; NFR-11–13; UI4–UI13 | Subtasks, drag-and-drop, keyboard shortcuts, analytics |
 | **10** | Operations and deployment | NFR-8–10 | Docker production, health checks, CI/CD, monitoring, deployment docs |
 | **11** | Finalization and documentation | All | Acceptance criteria verification, final docs, release candidate |
 
@@ -461,14 +461,14 @@ Phases are sequential. A phase gate may not be waived.
 
 ## 14. Phase 9 — Enhanced dashboard and UI
 
-**Goal:** deliver durable API subtasks plus dashboard reordering, shortcuts, presets, theme selection, and analytics. The approved Phase 9 specification extends the API only for subtasks and backup compatibility.
+**Goal:** deliver durable API subtasks plus dashboard reordering, shortcuts, theme selection, and analytics. The approved Phase 9 specification extends the API only for subtasks and backup compatibility.
 
 ### Tasks
 
 - [x] Add durable subtask API/repository/migration and dashboard CRUD; independent completion, cascading deletion, atomic backup/restore.
 - [x] Implement drag-and-drop task reordering with `@dnd-kit`; persist order locally.
 - [x] Add global keyboard shortcuts (new task, search, filters, complete, delete).
-- [x] Add saved filter/sort presets with names; persist to `localStorage`.
+- [x] Saved-view presets removed at user request; retain search and filter controls.
 - [x] Enhance dark mode with custom color tokens; add manual theme toggle.
 - [x] Add analytics view: completion rate over time, tasks by priority, due-date heatmap.
 - [x] Update `dashboard/README.md` with new features.
@@ -484,7 +484,7 @@ Phases are sequential. A phase gate may not be waived.
 - [x] Drag-and-drop does not affect API order or page membership (display-only).
 - [x] Analytics derive from API data only; no server-side aggregation.
 
-**Demo:** run dashboard, exercise subtasks, drag-and-drop, shortcuts, presets, analytics.
+**Demo:** run dashboard, exercise subtasks, drag-and-drop, shortcuts, analytics.
 
 ---
 

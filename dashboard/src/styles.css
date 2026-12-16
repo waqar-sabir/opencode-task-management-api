@@ -1461,8 +1461,6 @@ button.task-toggle:hover:not(:disabled) {
 /* Phase 9 workspace and accessible local customization. */
 .workspace-controls,
 .workspace-settings,
-.preset-bar,
-.preset-bar form,
 .custom-order-bar {
   display: flex;
   align-items: center;
@@ -1481,19 +1479,12 @@ button.task-toggle:hover:not(:disabled) {
   font-size: 13px;
 }
 .workspace-settings select,
-.preset-bar select,
 .metadata-fields select {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   padding: 9px 12px;
 }
-.preset-bar {
-  padding: 18px 24px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-2);
-}
-.preset-bar input,
 .subtask-add input,
 .subtask-list input:not([type="checkbox"]) {
   min-width: 0;
@@ -1506,10 +1497,6 @@ button.task-toggle:hover:not(:disabled) {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
-}
-.preset-bar > .workspace-note,
-.preset-bar > .field-error {
-  flex-basis: 100%;
 }
 .custom-order-bar {
   padding: 12px 24px;
@@ -1753,7 +1740,6 @@ kbd {
   .workspace-settings {
     gap: 8px;
   }
-  .preset-bar,
   .custom-order-bar,
   .analytics-summary {
     padding: 14px 16px;
@@ -1768,13 +1754,6 @@ kbd {
   .task-card--custom .task-actions {
     grid-column: 3;
     justify-content: flex-end;
-  }
-  .preset-bar form {
-    width: 100%;
-  }
-  .preset-bar input {
-    flex: 1;
-    width: 120px;
   }
   .subtask-add input {
     width: 130px;

@@ -174,49 +174,18 @@ describe("Phase 9 workspace", () => {
     expect(JSON.parse(localStorage.getItem(PREFERENCES_KEY)!)).toMatchObject({
       theme: "system",
       order: [],
-      presets: [],
     });
   });
-  it("saves and applies non-text presets without retaining search text", async () => {
+  it("omits saved views and handles unavailable browser storage", async () => {
     api();
     const user = userEvent.setup();
     render(<App />);
     await ready();
-    await user.selectOptions(
-      screen.getByLabelText("Filter by priority"),
-      "high",
-    );
-    await user.type(screen.getByRole("searchbox"), "private search");
-    await user.type(screen.getByLabelText("Preset name"), "Focused");
-    await user.click(screen.getByRole("button", { name: "Save preset" }));
-    const stored = localStorage.getItem(PREFERENCES_KEY)!;
-    expect(stored).not.toContain("private search");
-    expect(stored).not.toContain(TODO_TASK.title);
-    await user.selectOptions(
-      screen.getByLabelText("Filter by priority"),
-      "all",
-    );
-    const saved = JSON.parse(stored).presets[0];
-    await user.selectOptions(screen.getByLabelText("Saved presets"), saved.id);
-    expect(screen.getByRole("searchbox")).toHaveValue("");
-    expect(screen.getByLabelText("Filter by priority")).toHaveValue("high");
-    await user.click(screen.getByRole("button", { name: "Remove preset" }));
-    expect(JSON.parse(localStorage.getItem(PREFERENCES_KEY)!).presets).toEqual(
-      [],
-    );
-  });
-  it("validates preset names and handles unavailable browser storage", async () => {
-    api();
-    const user = userEvent.setup();
-    render(<App />);
-    await ready();
-    await user.click(screen.getByRole("button", { name: "Save preset" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("1–40");
-    await user.type(screen.getByLabelText("Preset name"), "Same");
-    await user.click(screen.getByRole("button", { name: "Save preset" }));
-    await user.type(screen.getByLabelText("Preset name"), "same");
-    await user.click(screen.getByRole("button", { name: "Save preset" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("already exists");
+    expect(screen.queryByLabelText("Saved presets")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Save preset" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("Quota");
     });

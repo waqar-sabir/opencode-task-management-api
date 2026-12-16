@@ -6,18 +6,8 @@ import {
   orderTasks,
   moveTask,
   PREFERENCES_KEY,
-  type Preset,
 } from "./preferences";
 import { makeTask } from "../test/fixtures";
-const preset: Preset = {
-  id: "one",
-  name: "Focus",
-  status: "todo",
-  priority: "high",
-  sort: "createdAt",
-  order: "desc",
-  limit: 20,
-};
 describe("browser display preferences", () => {
   it("defaults on missing, malformed, or unsupported data", () => {
     expect(readPreferences()).toEqual(defaultPreferences());
@@ -37,7 +27,9 @@ describe("browser display preferences", () => {
       ...defaultPreferences(),
       theme: "dark" as const,
       order: ["id"],
-      presets: [{ ...preset, q: "Private search", title: "Private task" }],
+      presets: [{ name: "Legacy view" }],
+      q: "Private search",
+      title: "Private task",
     };
     expect(writePreferences(preferences)).toBe(true);
     expect(localStorage.getItem(PREFERENCES_KEY)).not.toContain("Private");
@@ -45,63 +37,30 @@ describe("browser display preferences", () => {
       ...defaultPreferences(),
       theme: "dark",
       order: ["id"],
-      presets: [preset],
     });
   });
-  it("sanitizes stored order and preset objects and caps collection size", () => {
+  it("sanitizes stored order and caps collection size", () => {
     localStorage.setItem(
       PREFERENCES_KEY,
       JSON.stringify({
         version: 1,
         theme: "light",
         order: [null, "", 42, "x".repeat(129), "a", "a", "b"],
-        presets: [
-          null,
-          {},
-          preset,
-          { ...preset, id: "two", name: " Trimmed ", secret: "ignored" },
-        ],
       }),
     );
     expect(readPreferences()).toMatchObject({
       theme: "light",
       order: ["a", "b"],
-      presets: [preset, { ...preset, id: "two", name: "Trimmed" }],
     });
     localStorage.setItem(
       PREFERENCES_KEY,
       JSON.stringify({
         version: 1,
         order: Array.from({ length: 10001 }, (_, i) => String(i)),
-        presets: Array.from({ length: 21 }, (_, i) => ({
-          ...preset,
-          id: String(i),
-        })),
       }),
     );
     expect(readPreferences().order).toHaveLength(10000);
-    expect(readPreferences().presets).toHaveLength(20);
-  });
-  it.each([
-    { id: "" },
-    { id: 12 },
-    { name: " " },
-    { name: "x".repeat(41) },
-    { status: "invalid" },
-    { priority: "invalid" },
-    { sort: "invalid" },
-    { order: "invalid" },
-    { limit: 9 },
-    { limit: "20" },
-  ])("ignores invalid presets %o", (patch) => {
-    localStorage.setItem(
-      PREFERENCES_KEY,
-      JSON.stringify({
-        ...defaultPreferences(),
-        presets: [{ ...preset, ...patch }],
-      }),
-    );
-    expect(readPreferences().presets).toEqual([]);
+    expect(readPreferences()).not.toHaveProperty("presets");
   });
   it("handles blocked storage without throwing", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
