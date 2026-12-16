@@ -411,6 +411,7 @@ Every error response uses:
 | `UNSUPPORTED_MEDIA_TYPE` | `415` | `POST`/`PATCH` with a body but without `application/json` |
 | `STORAGE_UNAVAILABLE` | `503` | PostgreSQL connection, shutdown, or capacity failure |
 | `CONNECTOR_ERROR` | `502` | External provider or connector failure |
+| `CONNECTOR_RATE_LIMITED` | `429` | Provider rate limit exceeded |
 | `UNAUTHORIZED` | `401` | Missing or invalid integration credentials |
 | `INTERNAL_ERROR` | `500` | Unexpected failure; details are logged, never returned |
 
@@ -773,7 +774,21 @@ Integration credentials are encrypted at rest with AES-256-GCM using
 | **D17** | MCP servers run as separate stdio processes and talk to the API over HTTP; they never open PostgreSQL. |
 | **D18** | The dashboard gains Tasks, Integrations, Automation, and Settings tabs in a later phase; the task tab is unchanged. |
 
-### 18.4 Non-goals
+### 18.4 Connector reliability
+
+- Pull-sync accepts an optional stored cursor and returns the next cursor (or null
+  at the end). The caller owns cursor persistence; omitting it starts the first page.
+- Google Tasks maps local `todo` to provider `needsAction` and preserves `completed`.
+- Outbox dispatch owns a PostgreSQL transaction, holding row locks through delivery
+  and status updates. Concurrent dispatches skip locked events.
+- Each dispatch attempts pending or failed events once, up to its batch limit.
+  Failed delivery increments attempts; the default maximum is five, after which
+  the event becomes `dead_letter`. Success marks it `sent` and clears the error.
+- Delivery is at least once: a crash after provider acceptance and before commit
+  can cause redelivery. Dispatch does not automatically replay a failed transaction.
+- The local Docker Compose database port binds only to `127.0.0.1`.
+
+### 18.5 Non-goals
 
 - Real-time updates or push to the dashboard from providers. Provider push actions are
   outbound only.

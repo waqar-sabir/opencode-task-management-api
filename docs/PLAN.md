@@ -401,19 +401,19 @@ Phases are sequential. A phase gate may not be waived.
 
 ### Tasks
 
-- [ ] Define connector contract in `SPEC.md` §18: validated config/secrets, normalized data output, no task service import
-- [ ] Implement Google Tasks connector: OAuth 2.0, task retrieval, cursor-based sync
+- [x] Define connector contract in `SPEC.md` §18: validated config/secrets, normalized data output, no task service import
+- [x] Implement Google Tasks connector: OAuth 2.0, task retrieval, cursor-based sync
 - [ ] Implement GitHub connector: repository API, issue/label mapping, webhook handling
 - [ ] Implement Slack connector: Messages API, channels, reactions, button endpoints
 - [ ] Implement Notion connector: Blocks API, database queries, page updates
 - [ ] Implement MCP connector: stdio-based protocol, task list/events
 - [ ] Implement n8n connector: REST API, workflow triggers, webhook endpoints
-- [ ] Implement event dispatcher: Postgres outbox with `FOR UPDATE SKIP LOCKED`, retries, dead-letter queue
-- [ ] Add `INTEGRATIONS_SECRET_KEY` to env configuration
-- [ ] Update `src/config.ts` with integration config validation
+- [x] Implement event dispatcher: Postgres outbox with `FOR UPDATE SKIP LOCKED`, retries, dead-letter queue
+- [x] Add `INTEGRATIONS_SECRET_KEY` to env configuration
+- [x] Update `src/config.ts` with integration config validation
 - [ ] Write unit tests for each connector's normalize/de-normalize functions
 - [ ] Write integration tests for outbox dispatch and retry logic
-- [ ] Document error codes: CONNECTOR_ERROR 502, CONNECTOR_RATE_LIMITED 429
+- [x] Document error codes: CONNECTOR_ERROR 502, CONNECTOR_RATE_LIMITED 429
 
 ### Gate
 

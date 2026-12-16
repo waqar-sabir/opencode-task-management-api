@@ -23,6 +23,7 @@ const EnvSchema = z.object({
   LOG_LEVEL: z
     .enum(["trace", "debug", "info", "warn", "error", "fatal"])
     .default("info"),
+  INTEGRATIONS_SECRET_KEY: z.string().min(32).optional(),
 });
 
 export type AppConfig = {
@@ -33,6 +34,7 @@ export type AppConfig = {
   readonly databaseSsl: boolean;
   readonly databasePoolMax: number;
   readonly logLevel: "trace" | "debug" | "info" | "warn" | "error" | "fatal";
+  readonly integrationsSecretKey: string | undefined;
 };
 
 /**
@@ -48,6 +50,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     DATABASE_SSL: env.DATABASE_SSL,
     DATABASE_POOL_MAX: env.DATABASE_POOL_MAX,
     LOG_LEVEL: env.LOG_LEVEL,
+    INTEGRATIONS_SECRET_KEY: env.INTEGRATIONS_SECRET_KEY,
   });
 
   if (!parsed.success) {
@@ -68,6 +71,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databaseSsl: parsed.data.DATABASE_SSL === "true",
     databasePoolMax: parsed.data.DATABASE_POOL_MAX,
     logLevel: parsed.data.LOG_LEVEL,
+    integrationsSecretKey: parsed.data.INTEGRATIONS_SECRET_KEY,
   });
 }
 

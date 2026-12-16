@@ -8,7 +8,7 @@ export interface Migration {
 
 /**
  * Forward-only migrations. Version 1 creates the task table and its indexes in
- * PostgreSQL. Integration tables are added in a later phase.
+ * PostgreSQL. Version 2 adds the integration events outbox table.
  */
 export const migrations: readonly Migration[] = [
   {
@@ -38,6 +38,27 @@ export const migrations: readonly Migration[] = [
 
       CREATE INDEX idx_tasks_status_created_at
         ON tasks (status, created_at DESC, id DESC);
+    `,
+  },
+  {
+    version: 2,
+    name: "integration_events",
+    sql: `
+      CREATE TABLE integration_events (
+        id            text PRIMARY KEY,
+        provider      text NOT NULL,
+        type          text NOT NULL,
+        payload       jsonb NOT NULL DEFAULT '{}'::jsonb,
+        status        text NOT NULL DEFAULT 'pending'
+                      CHECK (status IN ('pending', 'sent', 'failed', 'dead_letter')),
+        attempts      integer NOT NULL DEFAULT 0,
+        last_error    text,
+        created_at    timestamptz NOT NULL DEFAULT now(),
+        updated_at    timestamptz NOT NULL DEFAULT now()
+      );
+
+      CREATE INDEX idx_integration_events_provider_status
+        ON integration_events (provider, status, created_at ASC);
     `,
   },
 ];

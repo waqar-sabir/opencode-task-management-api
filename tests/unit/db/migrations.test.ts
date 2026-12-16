@@ -49,7 +49,7 @@ describe("migrations", () => {
 
     expect(await getSchemaVersion(pool)).toBe(0);
     expect(await migrate(pool)).toBe(migrations.at(-1)?.version);
-    expect(await getSchemaVersion(pool)).toBe(1);
+    expect(await getSchemaVersion(pool)).toBe(2);
   });
 
   it("creates the task table and both indexes", async () => {
@@ -81,14 +81,14 @@ describe("migrations", () => {
       "SELECT COUNT(*)::int AS total FROM schema_migrations",
     );
 
-    expect(await getSchemaVersion(pool)).toBe(1);
-    expect(tables.rows[0]?.total).toBe(1);
+    expect(await getSchemaVersion(pool)).toBe(2);
+    expect(tables.rows[0]?.total).toBe(2);
   });
 
   it("refuses a database newer than the code", async () => {
     const { pool } = await createScratchSchema();
     await migrate(pool);
-    await pool.query("INSERT INTO schema_migrations (version) VALUES (2)");
+    await pool.query("INSERT INTO schema_migrations (version) VALUES (3)");
 
     await expect(migrate(pool)).rejects.toThrow(
       /newer than this build supports/,
@@ -102,8 +102,8 @@ describe("migrations", () => {
 
     const reopened = connectToSchema(schema);
     try {
-      expect(await getSchemaVersion(reopened)).toBe(1);
-      expect(await migrate(reopened)).toBe(1);
+      expect(await getSchemaVersion(reopened)).toBe(2);
+      expect(await migrate(reopened)).toBe(2);
     } finally {
       await reopened.end();
     }

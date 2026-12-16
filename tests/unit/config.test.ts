@@ -24,9 +24,13 @@ describe("loadConfig", () => {
       DATABASE_SSL: "true",
       DATABASE_POOL_MAX: "25",
       LOG_LEVEL: "debug",
+      INTEGRATIONS_SECRET_KEY: "a-secret-key-that-is-long-enough-for-encryption",
     });
 
     expect(config.port).toBe(8080);
+    expect(config.integrationsSecretKey).toBe(
+      "a-secret-key-that-is-long-enough-for-encryption",
+    );
     expect(config.host).toBe("localhost");
     expect(config.databaseUrl).toBe("postgres://user:pass@db:5432/app");
     expect(config.databaseSsl).toBe(true);
@@ -64,6 +68,16 @@ describe("loadConfig", () => {
 
   it("fails fast on an unknown environment name", () => {
     expect(() => loadConfig({ NODE_ENV: "staging" })).toThrow(/NODE_ENV/);
+  });
+
+  it("defaults integrationsSecretKey to undefined", () => {
+    expect(loadConfig({}).integrationsSecretKey).toBeUndefined();
+  });
+
+  it("fails fast on a short integrations secret key", () => {
+    expect(() =>
+      loadConfig({ INTEGRATIONS_SECRET_KEY: "too-short" }),
+    ).toThrow(/INTEGRATIONS_SECRET_KEY/);
   });
 });
 
