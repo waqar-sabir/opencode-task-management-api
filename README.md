@@ -4,7 +4,7 @@ A single-user task management API that runs locally with Node.js 24 and PostgreS
 17 via Docker Compose. No accounts, no external services for task CRUD, no build step
 required in development.
 
-> **Status:** v2.1 — API enhancements and scaling. See [`docs/SPEC.md`](docs/SPEC.md) for the
+> **Status:** v2.2 — Enhanced dashboard and durable subtasks. See [`docs/SPEC.md`](docs/SPEC.md) for the
 > behavior contract and [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) for the verification
 > record. The dashboard is a companion React SPA in `dashboard/`.
 
@@ -367,7 +367,7 @@ Exports preserve all public fields and contain no search columns. Restore valida
 all input before writing and never overwrites existing IDs (409 rolls back the whole
 file). Restore into a separate empty task database to verify a backup. Keep backup
 files private: they contain task content. Imports permit 128 MiB / 10,000 records /
-64 KiB per line and use private temporary storage that is removed automatically.
+256 KiB per line and use private temporary storage that is removed automatically.
 Empty lines and malformed records return 400; oversized imports return 413.
 
 The local API defaults to 600 requests per IP per 60 seconds. Configure
@@ -376,5 +376,43 @@ The local API defaults to 600 requests per IP per 60 seconds. Configure
 Rate limiting does not add authentication or make public deployment supported.
 
 `npm run benchmark` disables limits and measures cursor latency, 100-item bulk
-creates, and a 10,000-task NDJSON round-trip in an isolated schema. It reports
+creates, and a 10,000-task / 1,000-subtask NDJSON round-trip in an isolated schema. It reports
 observed process memory (including the benchmark HTTP client) and filter query plans.
+
+
+## Enhanced dashboard (Phase 9)
+
+- Open a task's **Subtasks** section to add, rename, check/uncheck, or remove durable
+  checklist items (up to 50). They stay in PostgreSQL and survive reloads. Completing
+  a parent does not complete or block its subtasks; deleting the parent removes them.
+- **Custom order on this page** enables pointer drag handles, keyboard drag-and-drop
+  (Space, arrows, Space; Escape cancels), and move-up/down buttons. This changes only
+  the visible page. Changing filters/sort/page returns to API order; enable custom
+  order again to reuse saved IDs. Server order and page membership are unchanged.
+  Appearance supports System, Light, and Dark. Only display preferences and ordering
+  IDs are saved in this browser; task/subtask content and analytics never are.
+- **Reset display preferences** clears the saved configuration. A storage warning
+  explains when settings can apply only for this visit.
+- **Keyboard shortcuts** opens discoverable help: n=new, /=search, f=status filters,
+  c=complete focused task, Delete=confirm focused-task deletion, ?=help. They pause
+  while typing or using a dialog; focus a task card or task action first.
+- **Analytics** loads all current task pages on demand (up to 10,000 tasks), with
+  creation-day completion cohorts, priority counts, and a 28-day open-deadline
+  heatmap. Dates follow your browser's local calendar. Cohorts describe current
+  completion, not historical status snapshots; refresh to update the view.
+- Task forms edit priority and local due dates. Unchanged deadlines retain their
+  original timestamp precision; editing a deadline uses local minute precision.
+
+Subtask endpoints (application/json, standard errors, existing rate limits):
+
+```bash
+curl http://127.0.0.1:3000/api/v1/tasks/TASK_UUID/subtasks
+curl -X POST http://127.0.0.1:3000/api/v1/tasks/TASK_UUID/subtasks -H 'Content-Type: application/json' -d '{"title":"Write release notes"}'
+curl -X PATCH http://127.0.0.1:3000/api/v1/tasks/TASK_UUID/subtasks/SUBTASK_UUID -H 'Content-Type: application/json' -d '{"completed":true}'
+curl -X DELETE http://127.0.0.1:3000/api/v1/tasks/TASK_UUID/subtasks/SUBTASK_UUID
+```
+
+Exports optionally include complete subtasks, and imports restore parent and child
+records atomically. Existing task-only backups still work. The import line limit is
+256 KiB to accommodate nested children; the file limit remains 128 MiB/10,000 tasks.
+See [dashboard/README.md](dashboard/README.md) for dashboard development and testing.

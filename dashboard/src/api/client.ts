@@ -1,3 +1,5 @@
+import type { TaskFact } from "../lib/analytics";
+import type { Subtask, CursorPage } from "./types";
 import type {
   CreateTaskInput,
   ListTasksParams,
@@ -133,6 +135,8 @@ async function request<T>(
 function listPath(params: ListTasksParams): string {
   const search = new URLSearchParams();
 
+  if (params.priority && params.priority !== "all")
+    search.set("priority", params.priority);
   if (params.q?.trim()) search.set("q", params.q.trim());
   if (params.status && params.status !== "all") {
     search.set("status", params.status);
@@ -232,4 +236,79 @@ export async function checkHealth(signal?: AbortSignal): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export function listSubtasks(
+  taskId: string,
+  signal?: AbortSignal,
+): Promise<{ items: Subtask[] }> {
+  return request(`/tasks/${encodeURIComponent(taskId)}/subtasks`, {}, signal);
+}
+export function createSubtask(taskId: string, title: string): Promise<Subtask> {
+  return request(`/tasks/${encodeURIComponent(taskId)}/subtasks`, {
+    method: "POST",
+    body: JSON.stringify({ title }),
+  });
+}
+export function updateSubtask(
+  taskId: string,
+  id: string,
+  patch: { title?: string; completed?: boolean },
+): Promise<Subtask> {
+  return request(
+    `/tasks/${encodeURIComponent(taskId)}/subtasks/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify(patch) },
+  );
+}
+export function deleteSubtask(taskId: string, id: string): Promise<void> {
+  return request(
+    `/tasks/${encodeURIComponent(taskId)}/subtasks/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+}
+/** Keep only facts needed for analytics; never persist the resulting dataset. */
+export async function getTaskFacts(signal?: AbortSignal): Promise<TaskFact[]> {
+  const facts: TaskFact[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  for (let page = 0; page < 100; page++) {
+    const query = new URLSearchParams({
+      pagination: "cursor",
+      sort: "createdAt",
+      order: "asc",
+      limit: "100",
+    });
+    if (cursor) query.set("cursor", cursor);
+    const result: CursorPage = await request(`/tasks?${query}`, {}, signal);
+    if (
+      !Array.isArray(result.items) ||
+      typeof result.hasMore !== "boolean" ||
+      (result.hasMore && (!result.nextCursor || seen.has(result.nextCursor)))
+    )
+      throw new ApiError(
+        0,
+        "INVALID_RESPONSE",
+        "The API returned invalid analytics pagination.",
+      );
+    facts.push(
+      ...result.items.map(
+        ({ id, priority, status, createdAt, completedAt, dueAt }) => ({
+          id,
+          priority,
+          status,
+          createdAt,
+          completedAt,
+          dueAt,
+        }),
+      ),
+    );
+    if (!result.hasMore) return facts;
+    cursor = result.nextCursor;
+    seen.add(cursor!);
+  }
+  throw new ApiError(
+    0,
+    "ANALYTICS_LIMIT",
+    "Analytics supports up to 10,000 tasks.",
+  );
 }

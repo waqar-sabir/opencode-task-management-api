@@ -1,6 +1,6 @@
 # Task Management API — Architecture
 
-**Status:** Approved v2.1 — API enhancements and scaling
+**Status:** Approved v2.2 — Enhanced dashboard and durable subtasks
 **Date:** 2026-12-16 (v1.1 dashboard update 2026-11-22)
 **Scope:** Single-user local HTTP API with a same-origin React dashboard
 **Related documents:** [`SPEC.md`](./SPEC.md), [`PLAN.md`](./PLAN.md), [`ACCEPTANCE.md`](./ACCEPTANCE.md)
@@ -930,7 +930,8 @@ integration point is the documented HTTP contract:
 - `DELETE /api/v1/tasks/:id`
 - `GET /healthz`
 
-The API gains no route, header, schema, or CORS behavior for the dashboard.
+Phase 9 adds the documented subtask routes; the dashboard never bypasses HTTP
+or changes the API’s no-CORS boundary.
 
 ### 17.2 Same-origin and proxy model
 
@@ -1068,7 +1069,7 @@ confirmation.
   initial focus via `data-autofocus`.
 - Mutation results use an `aria-live` region; the visible result count is also polite.
 - Layout works from 360 px upward. Controls wrap rather than overflow.
-- Light and dark themes follow `prefers-color-scheme`; color is never the only status
+- System theme follows `prefers-color-scheme`; manual light/dark overrides are available; color is never the only status
   signal.
 - `prefers-reduced-motion` removes non-essential transitions.
 - Status is conveyed with text and an icon, not color alone.
@@ -1105,7 +1106,7 @@ The dashboard is not part of the API’s `npm run build` or `npm start`.
 
 - No offline mode, service worker, or real-time updates.
 - No authentication or per-user view; it shares the API’s single task list.
-- No drag-and-drop ordering, bulk actions, attachments, or subtasks.
+- No bulk dashboard actions or attachments.
 - Filters and dialogs are not deep-linkable.
 - No browser automation in CI; the automated suite mocks `fetch`.
 
@@ -1116,7 +1117,7 @@ The dashboard is not part of the API’s `npm run build` or `npm start`.
 Future versions may add, behind the same architecture:
 
 - Accounts, authentication, and `owner_id` isolation.
-- Teams, sharing, assignments, comments, attachments, and subtasks.
+- Teams, sharing, assignments, comments and attachments.
 - Reminders, tags, and recurring tasks.
 - Reopen, soft delete, archive, and audit history.
 - Bulk deletion.
@@ -1145,7 +1146,7 @@ Future versions may add, behind the same architecture:
   restore input ordering in the result. Restore also uses one transaction, with
   retries disabled because its input generator is not replayable.
 - Import middleware stages validated UTF-8 NDJSON into a mode-0600 file within a
-  mode-0700 temporary directory. Limits: 128 MiB, 10,000 records, 64 KiB/line.
+  mode-0700 temporary directory. Limits: 128 MiB, 10,000 records, 256 KiB/line.
   Only after full validation does the service pass a record iterator to storage.
   Inserts use parameterized jsonb_to_recordset batches of 500. Temporary files
   are removed in finally blocks on success, invalid input, or database failure.
@@ -1158,3 +1159,36 @@ Future versions may add, behind the same architecture:
   repository owns SQL and transactions.
 - The dashboard keeps offset pagination and its existing controls. Its task type
   and fixtures include priority/dueAt, but new controls belong to the next phase.
+
+
+## 20. Phase 9 dashboard and subtask architecture
+
+- Migration 4 adds subtasks with a cascading task foreign key and parent/creation
+  index. A separate repository/service/router validates child membership. Creating
+  children locks the parent row before checking the 50-child cap; updates clamp
+  timestamps. Parent completion remains independent; children can be unchecked.
+- The app factory injects an optional subtask repository; production always wires
+  the PostgreSQL implementation. Dashboard tests mock every subtask HTTP request.
+- BackupTask extends the canonical task schema with optional complete subtasks.
+  Export reads children within the same read-only snapshot; import validates child
+  membership and uniqueness before atomically restoring both tables. Old task-only
+  backups remain valid. The bounded per-line buffer is now 256 KiB.
+- Dashboard dependencies: @dnd-kit/core 6.3.1, @dnd-kit/sortable 10.0.0, and
+  @dnd-kit/utilities 3.2.2, with committed lockfile and compatible React peer ranges.
+  Pointer handles activate after 8px; keyboard sensors use sortable coordinates.
+  Explicit up/down controls provide an additional alternative. All reorder actions
+  affect only the visible page, never the server order or pagination membership.
+- Local storage uses taskboard.preferences.v1. Strict readers and explicit writers
+  allow only theme and bounded ordering IDs. Search strings and API task/subtask objects are excluded. Storage errors
+  fall back to in-memory state with a visible notice; settings can be reset.
+- Theme is system/light/dark via a root data attribute and CSS color tokens. System
+  mode follows media queries; reduced-motion rules disable sorting transitions.
+- Analytics loads only when selected; the typed client traverses up to 100 cursor
+  pages of 100 tasks and retains only analytical facts. Abort on unmount; reject
+  invalid/repeated cursors rather than presenting partial or misleading totals.
+  Group creation cohorts and open deadlines by the viewer's local calendar. This
+  is a current-data view and does not reconstruct status history or a cross-page
+  database snapshot. Manual refresh/retry is available.
+- Global shortcuts ignore typing, modified/repeated keys, dialogs, and prevented
+  events. Parent complete/delete shortcuts do not target nested subtask controls.
+  Delete always opens the existing confirmation dialog.

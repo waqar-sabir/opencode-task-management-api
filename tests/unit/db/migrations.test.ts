@@ -46,7 +46,7 @@ describe("migrations", () => {
 
     expect(await getSchemaVersion(pool)).toBe(0);
     expect(await migrate(pool)).toBe(migrations.at(-1)?.version);
-    expect(await getSchemaVersion(pool)).toBe(3);
+    expect(await getSchemaVersion(pool)).toBe(4);
   });
 
   it("creates the task table and both indexes", async () => {
@@ -84,7 +84,7 @@ describe("migrations", () => {
     await pool.query(
       `INSERT INTO integration_events(id,provider,type) VALUES('legacy-event','historical','task.created')`,
     );
-    expect(await migrate(pool)).toBe(3);
+    expect(await migrate(pool)).toBe(4);
     expect(
       (await pool.query("SELECT title,priority,due_at FROM tasks")).rows,
     ).toEqual([{ title: "Legacy", priority: "medium", due_at: null }]);
@@ -102,14 +102,14 @@ describe("migrations", () => {
       "SELECT COUNT(*)::int AS total FROM schema_migrations",
     );
 
-    expect(await getSchemaVersion(pool)).toBe(3);
-    expect(tables.rows[0]?.total).toBe(3);
+    expect(await getSchemaVersion(pool)).toBe(4);
+    expect(tables.rows[0]?.total).toBe(4);
   });
 
   it("refuses a database newer than the code", async () => {
     const { pool } = await createScratchSchema();
     await migrate(pool);
-    await pool.query("INSERT INTO schema_migrations (version) VALUES (4)");
+    await pool.query("INSERT INTO schema_migrations (version) VALUES (5)");
 
     await expect(migrate(pool)).rejects.toThrow(
       /newer than this build supports/,
@@ -123,8 +123,8 @@ describe("migrations", () => {
 
     const reopened = connectToSchema(schema);
     try {
-      expect(await getSchemaVersion(reopened)).toBe(3);
-      expect(await migrate(reopened)).toBe(3);
+      expect(await getSchemaVersion(reopened)).toBe(4);
+      expect(await migrate(reopened)).toBe(4);
     } finally {
       await reopened.end();
     }

@@ -1,6 +1,6 @@
 # Task Management API — Specification
 
-**Status:** Approved v2.1 — API enhancements and scaling
+**Status:** Approved v2.2 — Enhanced dashboard and durable subtasks
 **Date:** 2026-12-16 (v1.1: 2026-11-19; v1.2: 2026-11-19; v1.3: 2026-11-22; v2.0: 2026-11-25)
 **Scope:** Single-user local HTTP API with a companion web dashboard and PostgreSQL storage
 **Related documents:** [`ARCHITECTURE.md`](./ARCHITECTURE.md), [`PLAN.md`](./PLAN.md)
@@ -61,7 +61,7 @@ same origin as the API in local development so the API can keep its no-CORS post
 The following are explicitly out of scope for v1:
 
 - User accounts, authentication, authorization, or per-user isolation.
-- Teams, sharing, assignments, comments, attachments, or subtasks.
+- Teams, sharing, assignments, comments, or attachments.
 - Reminders, tags, or recurring tasks.
 - Reopening a completed task; completion is one-way.
 - Soft delete, archive, restore, or audit history.
@@ -70,8 +70,7 @@ The following are explicitly out of scope for v1:
   same-origin, so no CORS headers are added.
 - Real-time updates or push notifications to the dashboard.
 - Mobile or desktop native clients, hosted multi-user dashboards, or offline mode.
-- Dashboard features that are not backed by the API, such as drag-and-drop ordering,
-  bulk edits, or client-side task storage.
+- Offline/browser-only task records and bulk dashboard edits.
 - Full-text relevance ranking or accent-insensitive search.
 - Multi-instance deployment or horizontal scaling.
 - OpenAPI generation, production container images, or hosted infrastructure. Docker
@@ -91,7 +90,7 @@ The following are explicitly out of scope for v1:
 | External services | None required |
 | Concurrency | Single API process; PostgreSQL transactions; last-write-wins for task edits |
 | Dashboard | Separate React SPA in `dashboard/`, same origin as the API via a proxy |
-| Dashboard persistence | None; task data is fetched from the API and never stored in the browser |
+| Dashboard persistence | Task/subtask content stays in PostgreSQL; only allowlisted display preferences and ordering IDs persist in the browser |
 | Target scale | ≤ 10,000 tasks and ≤ 10 requests/second per instance |
 
 Because there is no authentication, exposing the port beyond localhost gives anyone who
@@ -113,7 +112,7 @@ can reach it full read/write access. The default configuration must remain loopb
 | **D8** | Title 1–200, description 0–2000; unknown fields rejected |
 | **D9** | No CORS, teams, sharing, or assignments |
 | **D10** | Single instance; target ≤ 10,000 tasks and ≤ 10 requests/second |
-| **D11** | The companion dashboard is a separate React/Vite SPA that consumes only `/api/v1` and `/healthz`; no API changes |
+| **D11** | The companion dashboard is a separate React/Vite SPA that consumes only documented `/api/v1` and `/healthz` endpoints |
 | **D12** | Dashboard and API share an origin through a dev/preview proxy or reverse proxy; the API still sends no CORS headers |
 
 ---
@@ -260,7 +259,7 @@ Invalid values fail startup. `.env.example` documents every variable.
   `POST /api/v1/tasks/:id/complete` need no content type and reject any
   supplied request body with `400 VALIDATION_ERROR`.
 - JSON request bodies are limited to 100 KB. NDJSON import has a 128 MiB cap,
-  at most 10,000 records, and a 64 KiB per-line cap.
+  at most 10,000 records, and a 256 KiB per-line cap.
 - The dashboard consumes this contract unchanged. It adds no endpoints, headers, or
   CORS behavior.
 
@@ -511,7 +510,7 @@ that serves the built dashboard must do the same at its reverse proxy.
 
 ### 13.5 Out of scope for the dashboard
 
-Offline mode, real-time updates, drag-and-drop ordering, bulk actions, attachments,
+Offline mode, real-time updates, bulk actions, attachments,
 authentication, and per-user views are not part of v1.3.
 
 ---
@@ -553,7 +552,7 @@ authentication, and per-user views are not part of v1.3.
 - **G11** PostgreSQL connection or availability failures return `503 STORAGE_UNAVAILABLE`.
 - **G12** Unexpected failures return `500 INTERNAL_ERROR` without implementation details.
 - **G13** PostgreSQL manages durable storage; the API does not manage database file permissions.
-- **G14** The dashboard builds and its lint, typecheck, and tests pass from a clean install; it adds no API route, schema, header, or CORS behavior.
+- **G14** The dashboard builds and its lint, typecheck, and tests pass from a clean install; it consumes documented HTTP endpoints without direct database access or CORS changes.
 - **G15** The dashboard works with only the documented endpoints and shows the standard error envelope.
 
 ### Create
@@ -636,7 +635,7 @@ authentication, and per-user views are not part of v1.3.
 
 - **P1** `npm run db:up` starts PostgreSQL 17 and creates the development and test databases.
 - **P2** Create, update, complete, and delete survive a pool close/reopen cycle.
-- **P3** A fresh schema reaches `schema_migrations` version 3 after migration.
+- **P3** A fresh schema reaches `schema_migrations` version 4 after migration.
 - **P4** Reopening an existing schema does not duplicate schema objects or data.
 - **P5** A database whose migration version is newer than the code fails startup with a clear error.
 - **P6** Migrations run under a PostgreSQL advisory lock and each migration is transactional.
@@ -744,7 +743,7 @@ localhost-first, `/api/v1`, without authentication or workers.
 - GET `/tasks/export` exports all complete task records in application/x-ndjson,
   ordered createdAt asc/id asc from a consistent read-only snapshot.
 - POST `/tasks/import` consumes application/x-ndjson with a 128 MiB/10000-record
-  cap (64 KiB per line), preserving all public fields and recomputing search columns. Validate the
+  cap (256 KiB per line), preserving all public fields and recomputing search columns. Validate the
   complete input in a private temporary file before any writes. Import is atomic:
   duplicate file IDs or malformed/empty input return 400, existing IDs 409.
   Validation errors identify line numbers without echoing content; collisions return
@@ -760,3 +759,66 @@ localhost-first, `/api/v1`, without authentication or workers.
 Mutations preserve monotonic timestamps even after restoring future-dated records:
 updatedAt is clamped to its previous value, and first completion is no earlier
 than createdAt or the previous updatedAt.
+
+
+## 19. Phase 9 — Dashboard enhancements and durable subtasks (approved 2026-12-16)
+
+This section supersedes exclusions of subtasks and browser display preferences.
+Subtasks are independent checklists persisted in PostgreSQL, not temporary notes.
+Each parent has up to 50 subtasks: UUID id/taskId, trimmed 1–200-code-point title,
+completed boolean, and UTC createdAt/updatedAt. Parent completion is independent;
+subtasks remain editable and checkable on completed parents. Deleting a parent
+cascades. Subtask edits do not alter parent status or timestamps.
+
+- GET/POST `/api/v1/tasks/:id/subtasks`: `{items}` / 201 Subtask with Location.
+  Create accepts only title, defaults completed=false. List sorts createdAt/id asc.
+- PATCH/DELETE `/api/v1/tasks/:id/subtasks/:subtaskId`: editable title/completed,
+  at least one field / 204 bodyless. Completed may toggle either way on subtasks.
+  UUIDs, body, and query are validated; missing/mismatched IDs return 404;
+  exceeding 50 returns 409. Other existing media/body/error rules apply.
+- Backup records optionally include a `subtasks` array of complete child records.
+  Old backups remain valid. Restore validates parent membership, unique child IDs,
+  title/timestamp invariants and the 50-child cap before writes. Parent and child
+  writes roll back together on conflicts. NDJSON per-line cap increases to 256 KiB;
+  existing 128 MiB/10,000-parent limits remain. Export includes children in its
+  repeatable-read snapshot; regular task responses are unchanged.
+- Dashboard: durable subtask CRUD; optional custom ordering of the visible page
+  using drag handles and keyboard controls, without changing API order.
+- Persist only versioned display preferences: system/light/dark theme and order IDs. Search text, task
+  content, subtask content, and analytics are never persisted in browser storage.
+  Provide clear reset controls and a notice when storage is unavailable.
+- Shortcuts: n=new, /=search, f=status filters, c=complete focused task,
+  Delete=confirm deletion of focused task, ?=shortcut help. Ignore modifiers,
+  repeats, text-entry controls, and open dialogs.
+- Analytics is loaded on demand through documented task endpoints, up to 10,000
+  tasks: current completion by creation-date cohort, priority distribution, and a
+  28-day due-date heatmap. Use the browser's local calendar and label cohort
+  semantics; do not imply historical status snapshots. Allow refresh/retry/abort.
+- Forms/rows expose existing priority and dueAt fields. The date editor uses local
+  minute precision; unchanged stored timestamps retain their original precision.
+- Layout supports 360px, light/dark and reduced motion; keyboard operation and
+  explicit text labels must accompany drag controls and visual analytics.
+
+
+### Phase 9 acceptance criteria
+
+- ST1: strict subtask title/UUID/body/query validation; create/list/rename/check/
+  uncheck/delete through the documented endpoints; stable error envelopes.
+- ST2: mismatched parent/child IDs return 404; concurrent creates cannot exceed 50.
+- ST3: parent completion is independent and parent deletion cascades all children.
+- ST4: subtasks survive reconnection; backup round-trips preserve fields, and child
+  conflicts or membership errors leave all parent/child rows unchanged.
+- UI14: durable checklist CRUD works after reload, including completed parents.
+- UI15: pointer and keyboard sorting plus move buttons reorder only visible tasks;
+  stored ordering contains IDs only; API order and membership are unchanged.
+- UI16: display preferences persist only theme and ordering IDs; corrupt/blocked
+  storage is tolerated, reset works, and search/task content never persists.
+- UI17: System/Light/Dark modes, 360px layout, visible focus, and reduced-motion
+  overrides remain usable; destructive shortcuts require confirmation.
+- UI18: shortcuts ignore typing, modifiers, dialogs, nested checklist actions,
+  and active sorting; help is discoverable with focus trapping/restoration.
+- UI19: analytics includes all current tasks independently of visible list filters,
+  with correctly labelled creation cohorts and local-calendar deadlines; retry,
+  pagination limits, malformed-cursor handling, and cancellation are supported.
+- UI20: priority and due dates edit through the typed client; unchanged stored due
+  timestamps retain their precision.

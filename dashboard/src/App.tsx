@@ -1,4 +1,17 @@
-import { useCallback, useMemo, useState } from "react";
+import { Analytics } from "./components/Analytics";
+import { WorkspaceControls } from "./components/WorkspaceControls";
+import { ShortcutHelp } from "./components/ShortcutHelp";
+import {
+  defaultPreferences,
+  readPreferences,
+  writePreferences,
+  orderTasks,
+  moveTask,
+  type Preferences,
+  type PriorityFilter,
+} from "./lib/preferences";
+import { useShortcuts } from "./hooks/useShortcuts";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { completeTask, deleteTask } from "./api/client";
 import { toApiError } from "./api/error";
@@ -28,6 +41,7 @@ import { pluralize } from "./lib/format";
 
 interface Filters {
   readonly q: string;
+  readonly priority: PriorityFilter;
   readonly status: StatusFilter;
   readonly sort: SortField;
   readonly order: SortOrder;
@@ -37,6 +51,7 @@ interface Filters {
 
 const DEFAULT_FILTERS: Filters = {
   q: "",
+  priority: "all",
   status: "all",
   sort: "createdAt",
   order: "desc",
@@ -45,6 +60,22 @@ const DEFAULT_FILTERS: Filters = {
 };
 
 export function App() {
+  const [preferences, setPreferences] = useState(readPreferences);
+  const [storageWarning, setStorageWarning] = useState(false);
+  const [manualOrder, setManualOrder] = useState(false);
+  const [view, setView] = useState<"tasks" | "analytics">("tasks");
+  const [help, setHelp] = useState(false),
+    [analyticsVersion, setAnalyticsVersion] = useState(0);
+  useEffect(() => {
+    document.documentElement.dataset.theme = preferences.theme;
+    return () => {
+      delete document.documentElement.dataset.theme;
+    };
+  }, [preferences.theme]);
+  const savePreferences = useCallback((next: Preferences) => {
+    setPreferences(next);
+    setStorageWarning(!writePreferences(next));
+  }, []);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Task | null>(null);
@@ -59,6 +90,7 @@ export function App() {
   const query = useMemo<ListTasksParams>(
     () => ({
       q: debouncedQuery,
+      priority: filters.priority,
       status: filters.status,
       sort: filters.sort,
       order: filters.order,
@@ -67,6 +99,7 @@ export function App() {
     }),
     [
       debouncedQuery,
+      filters.priority,
       filters.status,
       filters.sort,
       filters.order,
@@ -88,9 +121,11 @@ export function App() {
     refresh();
     refreshCounts();
     recheck();
+    setAnalyticsVersion((value) => value + 1);
   }, [refresh, refreshCounts, recheck]);
 
   const applyFilters = useCallback((patch: Partial<Filters>) => {
+    setManualOrder(false);
     setFilters((previous) => ({
       ...previous,
       ...patch,
@@ -151,14 +186,41 @@ export function App() {
       ...previous,
       q: "",
       status: "all",
+      priority: "all",
       page: 1,
     }));
   }, []);
 
-  const tasks = data?.items ?? [];
+  const sourceTasks = data?.items ?? [];
+  const tasks = manualOrder
+    ? orderTasks(sourceTasks, preferences.order)
+    : sourceTasks;
+  const shortcuts = useMemo(
+    () => ({
+      create: () => {
+        setView("tasks");
+        setCreating(true);
+      },
+      help: () => setHelp(true),
+      complete: (id: string) => {
+        const task = data?.items.find((item) => item.id === id);
+        if (task && task.status === "todo" && !busyIds.has(id) && !loading)
+          void handleComplete(task);
+      },
+      remove: (id: string) => {
+        const task = data?.items.find((item) => item.id === id);
+        if (task && !busyIds.has(id) && !loading) setDeleting(task);
+      },
+    }),
+    [data, busyIds, loading, handleComplete],
+  );
+  useShortcuts(shortcuts);
   const total = data?.total ?? 0;
   const page = data?.page ?? filters.page;
-  const hasFilters = filters.q.trim() !== "" || filters.status !== "all";
+  const hasFilters =
+    filters.q.trim() !== "" ||
+    filters.status !== "all" ||
+    filters.priority !== "all";
   const lastPage = Math.max(1, Math.ceil(total / filters.limit));
 
   const showSkeletons = loading && data === null;
@@ -208,7 +270,10 @@ export function App() {
       <Header
         health={healthStatus}
         lastChecked={lastChecked}
-        onNewTask={() => setCreating(true)}
+        onNewTask={() => {
+          setView("tasks");
+          setCreating(true);
+        }}
         onRecheck={recheck}
         onRefresh={refreshAll}
         refreshing={loading || countsLoading}
@@ -229,80 +294,138 @@ export function App() {
           </p>
         </div>
 
+        <WorkspaceControls
+          preferences={preferences}
+          onTheme={(theme) => savePreferences({ ...preferences, theme })}
+          onReset={() => {
+            savePreferences(defaultPreferences());
+            setManualOrder(false);
+          }}
+          onHelp={() => setHelp(true)}
+          view={view}
+          onView={setView}
+        />
+        {storageWarning ? (
+          <p role="status" className="storage-notice">
+            Browser storage is unavailable. Display preferences apply only
+            during this visit.
+          </p>
+        ) : null}
         <StatsCards
           activeStatus={filters.status}
           counts={counts}
           loading={countsLoading}
-          onSelectStatus={(status) => applyFilters({ status })}
+          onSelectStatus={(status) => {
+            setView("tasks");
+            applyFilters({ status });
+          }}
         />
 
-        <section aria-labelledby="task-panel-title" className="panel">
-          <div className="panel-heading">
-            <div>
-              <h2 id="task-panel-title">Task list</h2>
-              <p>
-                {hasFilters
-                  ? "Filtered view. Search matches titles and descriptions."
-                  : "Newest first by default. Completed tasks stay visible."}
+        {view === "tasks" ? (
+          <section aria-labelledby="task-panel-title" className="panel">
+            <div className="panel-heading">
+              <div>
+                <h2 id="task-panel-title">Task list</h2>
+                <p>
+                  {hasFilters
+                    ? "Filtered view. Search matches titles and descriptions."
+                    : "Newest first by default. Completed tasks stay visible."}
+                </p>
+              </div>
+              {data ? (
+                <span className="panel-total">
+                  {pluralize(total, "result")}
+                </span>
+              ) : null}
+            </div>
+
+            <Toolbar
+              priority={filters.priority}
+              onPriorityChange={(priority) => applyFilters({ priority })}
+              counts={counts}
+              limit={filters.limit}
+              onLimitChange={(limit) => applyFilters({ limit })}
+              onOrderToggle={() =>
+                applyFilters({
+                  order: filters.order === "desc" ? "asc" : "desc",
+                })
+              }
+              onQueryChange={(q) => applyFilters({ q })}
+              onSortChange={(sort) => applyFilters({ sort })}
+              onStatusChange={(status) => applyFilters({ status })}
+              order={filters.order}
+              q={filters.q}
+              sort={filters.sort}
+              status={filters.status}
+            />
+
+            <div className="custom-order-bar">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={manualOrder}
+                  onChange={(event) => setManualOrder(event.target.checked)}
+                />{" "}
+                Custom order on this page
+              </label>
+              <p className="workspace-note">
+                Drag handles, arrow buttons, or keyboard. Only task IDs are
+                saved; API order and page membership are unchanged.
               </p>
             </div>
-            {data ? (
-              <span className="panel-total">{pluralize(total, "result")}</span>
+            {error ? (
+              <ApiErrorNotice error={error} onRetry={refreshAll} />
             ) : null}
-          </div>
 
-          <Toolbar
-            counts={counts}
-            limit={filters.limit}
-            onLimitChange={(limit) => applyFilters({ limit })}
-            onOrderToggle={() =>
-              applyFilters({
-                order: filters.order === "desc" ? "asc" : "desc",
-              })
-            }
-            onQueryChange={(q) => applyFilters({ q })}
-            onSortChange={(sort) => applyFilters({ sort })}
-            onStatusChange={(status) => applyFilters({ status })}
-            order={filters.order}
-            q={filters.q}
-            sort={filters.sort}
-            status={filters.status}
-          />
+            {emptyState}
 
-          {error ? <ApiErrorNotice error={error} onRetry={refreshAll} /> : null}
+            {showSkeletons ? (
+              <TaskList
+                manual={manualOrder}
+                onReorder={(active, over) =>
+                  savePreferences({
+                    ...preferences,
+                    order: moveTask(tasks, active, over, preferences.order),
+                  })
+                }
+                busyIds={busyIds}
+                loading
+                onComplete={handleComplete}
+                onDelete={setDeleting}
+                onEdit={setEditing}
+                tasks={[]}
+              />
+            ) : tasks.length > 0 ? (
+              <TaskList
+                manual={manualOrder}
+                onReorder={(active, over) =>
+                  savePreferences({
+                    ...preferences,
+                    order: moveTask(tasks, active, over, preferences.order),
+                  })
+                }
+                busyIds={busyIds}
+                loading={loading}
+                onComplete={handleComplete}
+                onDelete={setDeleting}
+                onEdit={setEditing}
+                tasks={tasks}
+              />
+            ) : null}
 
-          {emptyState}
-
-          {showSkeletons ? (
-            <TaskList
-              busyIds={busyIds}
-              loading
-              onComplete={handleComplete}
-              onDelete={setDeleting}
-              onEdit={setEditing}
-              tasks={[]}
-            />
-          ) : tasks.length > 0 ? (
-            <TaskList
-              busyIds={busyIds}
-              loading={loading}
-              onComplete={handleComplete}
-              onDelete={setDeleting}
-              onEdit={setEditing}
-              tasks={tasks}
-            />
-          ) : null}
-
-          {data && (tasks.length > 0 || error !== null) ? (
-            <Pagination
-              limit={filters.limit}
-              loading={loading}
-              onPageChange={(nextPage) => applyFilters({ page: nextPage })}
-              page={page}
-              total={total}
-            />
-          ) : null}
-        </section>
+            {data && (tasks.length > 0 || error !== null) ? (
+              <Pagination
+                limit={filters.limit}
+                loading={loading}
+                onPageChange={(nextPage) => applyFilters({ page: nextPage })}
+                page={page}
+                total={total}
+              />
+            ) : null}
+          </section>
+        ) : (
+          <Analytics refreshKey={analyticsVersion} />
+        )}
 
         <footer className="app-footer">
           <p>
@@ -340,6 +463,7 @@ export function App() {
         />
       ) : null}
 
+      {help ? <ShortcutHelp onClose={() => setHelp(false)} /> : null}
       <Toasts onDismiss={dismiss} toasts={toasts} />
     </div>
   );

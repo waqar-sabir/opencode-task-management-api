@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { Subtasks } from "./Subtasks";
 import type { Task } from "../api/types";
 import { formatDateTime, formatRelative } from "../lib/format";
 import { Icon } from "./Icon";
@@ -8,7 +10,9 @@ export function TaskRow({
   onComplete,
   onEdit,
   onDelete,
+  controls,
 }: {
+  controls?: ReactNode;
   task: Task;
   busy: boolean;
   onComplete: (task: Task) => void;
@@ -18,10 +22,11 @@ export function TaskRow({
   const isCompleted = task.status === "completed";
 
   return (
-    <li
+    <div
       aria-busy={busy}
-      className={`task-card task-card--${task.status}${busy ? " is-busy" : ""}`}
+      className={`task-card task-card--${task.status}${busy ? " is-busy" : ""}${controls ? " task-card--custom" : ""}`}
     >
+      {controls}
       {isCompleted ? (
         <span
           aria-label="Completed"
@@ -74,7 +79,17 @@ export function TaskRow({
               </time>
             </span>
           ) : null}
+          <span className={`badge priority-${task.priority}`}>
+            {task.priority} priority
+          </span>
+          {task.dueAt ? (
+            <span>
+              Due{" "}
+              <time dateTime={task.dueAt}>{formatDateTime(task.dueAt)}</time>
+            </span>
+          ) : null}
         </p>
+        <Subtasks taskId={task.id} title={task.title} />
       </div>
 
       <div className="task-actions">
@@ -99,6 +114,6 @@ export function TaskRow({
           <Icon name="trash" size={17} />
         </button>
       </div>
-    </li>
+    </div>
   );
 }

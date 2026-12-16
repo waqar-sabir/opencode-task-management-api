@@ -102,7 +102,7 @@ tests/
 - Bulk writes and NDJSON restore are atomic. Lock bulk update IDs in sorted order;
   never replay a consumed import iterator on a transaction retry.
 - JSON bodies remain capped at 100 KB. Only POST /api/v1/tasks/import accepts
-  application/x-ndjson (128 MiB, 10,000 records, 64 KiB per line). Stage and validate
+  application/x-ndjson (128 MiB, 10,000 records, 256 KiB per line). Stage and validate
   before writes; always clean private temporary files. Never log task content.
 - Export streams a consistent read-only database snapshot with backpressure and
   releases its database client on disconnect. Import preserves IDs/timestamps and
@@ -110,4 +110,22 @@ tests/
 - Configure RATE_LIMIT_ENABLED/MAX/WINDOW_MS only through config.ts. Each app owns
   limiter state; health is exempt, proxy trust remains disabled. Benchmarks disable
   limits explicitly so rate-limit policy does not distort latency measurements.
-- Keep migrations 1–2 unchanged; schema version 3 adds task metadata.
+- Keep applied migrations unchanged; version 3 adds metadata, version 4 adds subtasks.
+
+
+## Phase 9 dashboard boundaries
+
+- Subtasks are durable API resources, not browser-only task content. Use the
+  separate repository/service/router. Parent deletion cascades, the 50-child cap
+  is checked under a parent lock, and completion is independent of parent status.
+- BackupTask records optionally include children. Validate child parent IDs and
+  duplicate IDs before writes; restore parents/children in one transaction.
+- Dashboard HTTP calls remain exclusively in api/client.ts, including analytics
+  cursor traversal and subtask CRUD. Tests use mocked fetch and fresh trees.
+- Browser storage is limited to versioned appearance and ordering IDs. Never persist search strings, API task
+  objects, subtask content, or analytics. Sanitize reads and tolerate quota errors.
+- Dragging changes visible-page display order only. Preserve pointer and keyboard
+  sensors, explicit move buttons, live announcements, and reduced-motion behavior.
+- Analytics reports current creation-cohort completion and current open deadlines,
+  using local calendar dates; never label it as historical status tracking.
+- Shortcuts must ignore text entry/dialogs and preserve delete confirmation.

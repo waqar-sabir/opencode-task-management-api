@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { AppError } from "../errors.js";
-import { taskSchema, type Task } from "../schemas/task.js";
+import { backupTaskSchema, type BackupTask } from "../schemas/backup.js";
 export const IMPORT_MAX_BYTES = 128 * 1024 * 1024;
 export const IMPORT_MAX_RECORDS = 10_000;
-const MAX_LINE_BYTES = 64 * 1024;
+const MAX_LINE_BYTES = 256 * 1024;
 /** Validate completely before exposing records to the transaction. */
 export async function stageImport(
   source: Readable,
@@ -25,12 +25,13 @@ export async function stageImport(
       lineNumber = 0,
       pending = "";
     const ids = new Set<string>();
+    const childIds = new Set<string>();
     const decoder = new TextDecoder("utf-8", { fatal: true });
     async function line(value: string) {
       lineNumber++;
       if (value.endsWith("\r")) value = value.slice(0, -1);
       if (Buffer.byteLength(value) > MAX_LINE_BYTES)
-        throw new AppError("PAYLOAD_TOO_LARGE", "Import line exceeds 64 KiB");
+        throw new AppError("PAYLOAD_TOO_LARGE", "Import line exceeds 256 KiB");
       if (!value.trim())
         throw AppError.validation("Invalid import", [
           { path: `line.${lineNumber}`, message: "Empty record" },
@@ -43,7 +44,7 @@ export async function stageImport(
           { path: `line.${lineNumber}`, message: "Malformed JSON" },
         ]);
       }
-      const parsed = taskSchema.safeParse(raw);
+      const parsed = backupTaskSchema.safeParse(raw);
       if (
         !parsed.success ||
         parsed.data.title !== (raw as { title?: unknown }).title
@@ -58,6 +59,13 @@ export async function stageImport(
         ]);
       if (++count > limits.records)
         throw new AppError("PAYLOAD_TOO_LARGE", "Import has too many records");
+      for (const child of task.subtasks ?? []) {
+        if (childIds.has(child.id))
+          throw AppError.validation("Invalid import", [
+            { path: `line.${lineNumber}`, message: "Duplicate subtask ID" },
+          ]);
+        childIds.add(child.id);
+      }
       ids.add(task.id);
       await file.writeFile(JSON.stringify(task) + "\n");
     }
@@ -80,7 +88,10 @@ export async function stageImport(
           pending = pending.slice(newline + 1);
         }
         if (Buffer.byteLength(pending) > MAX_LINE_BYTES)
-          throw new AppError("PAYLOAD_TOO_LARGE", "Import line exceeds 64 KiB");
+          throw new AppError(
+            "PAYLOAD_TOO_LARGE",
+            "Import line exceeds 256 KiB",
+          );
       }
       try {
         pending += decoder.decode();
@@ -93,12 +104,12 @@ export async function stageImport(
     } finally {
       await file.close();
     }
-    async function* records(): AsyncIterable<Task> {
+    async function* records(): AsyncIterable<BackupTask> {
       const input = createReadStream(path);
       const lines = createInterface({ input, crlfDelay: Infinity });
       try {
         for await (const value of lines)
-          yield taskSchema.parse(JSON.parse(value));
+          yield backupTaskSchema.parse(JSON.parse(value));
       } finally {
         lines.close();
         input.destroy();

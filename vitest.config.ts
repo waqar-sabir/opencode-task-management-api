@@ -14,6 +14,7 @@ export default defineConfig({
       include: [
         "src/services/**/*.ts",
         "src/db/postgres-task-repository.ts",
+        "src/db/postgres-subtask-repository.ts",
         "src/db/row-mapper.ts",
       ],
       thresholds: {

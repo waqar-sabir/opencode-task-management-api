@@ -1,3 +1,4 @@
+import { toLocalInput, fromLocalInput } from "../lib/dates";
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -34,6 +35,10 @@ export function TaskFormModal({
 
   const [title, setTitle] = useState(task?.title ?? "");
   const [description, setDescription] = useState(task?.description ?? "");
+  const [priority, setPriority] = useState<Task["priority"]>(
+    task?.priority ?? "medium",
+  );
+  const [dueAt, setDueAt] = useState(toLocalInput(task?.dueAt ?? null));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [serverError, setServerError] = useState<ApiError | null>(null);
   const [saving, setSaving] = useState(false);
@@ -44,7 +49,7 @@ export function TaskFormModal({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const nextErrors = validateTaskForm({ title, description });
+    const nextErrors = validateTaskForm({ title, description, dueAt });
     setErrors(nextErrors);
     if (hasErrors(nextErrors)) return;
 
@@ -53,7 +58,12 @@ export function TaskFormModal({
 
     try {
       if (mode === "create" || !task) {
-        await createTask({ title: title.trim(), description });
+        await createTask({
+          title: title.trim(),
+          description,
+          ...(priority !== "medium" ? { priority } : {}),
+          ...(dueAt ? { dueAt: fromLocalInput(dueAt) } : {}),
+        });
       } else {
         let patch: UpdateTaskInput = {};
         const trimmedTitle = title.trim();
@@ -63,7 +73,10 @@ export function TaskFormModal({
         if (description !== task.description) {
           patch = { ...patch, description };
         }
-        if (patch.title === undefined && patch.description === undefined) {
+        if (priority !== task.priority) patch = { ...patch, priority };
+        if (dueAt !== toLocalInput(task.dueAt))
+          patch = { ...patch, dueAt: fromLocalInput(dueAt) };
+        if (Object.keys(patch).length === 0) {
           onClose();
           return;
         }
@@ -75,7 +88,10 @@ export function TaskFormModal({
       const fieldErrors: FieldErrors = {};
       for (const detail of apiError.details) {
         if (
-          (detail.path === "title" || detail.path === "description") &&
+          (detail.path === "title" ||
+            detail.path === "description" ||
+            detail.path === "priority" ||
+            detail.path === "dueAt") &&
           fieldErrors[detail.path] === undefined
         ) {
           fieldErrors[detail.path] = detail.message;
@@ -161,6 +177,43 @@ export function TaskFormModal({
           ) : null}
         </div>
 
+        <div className="metadata-fields">
+          <label className="field">
+            Priority
+            <select
+              aria-label="Priority"
+              value={priority}
+              onChange={(event) =>
+                setPriority(event.target.value as Task["priority"])
+              }
+            >
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </label>
+          <label className="field">
+            Due date (local time)
+            <input
+              type="datetime-local"
+              aria-label="Due date (local time)"
+              value={dueAt}
+              onChange={(event) => {
+                setDueAt(event.target.value);
+                setErrors((current) => ({ ...current, dueAt: undefined }));
+              }}
+              aria-invalid={Boolean(errors.dueAt)}
+            />
+          </label>
+        </div>
+        {errors.priority ? (
+          <p className="field-error">{errors.priority}</p>
+        ) : null}
+        {errors.dueAt ? (
+          <p role="alert" className="field-error">
+            {errors.dueAt}
+          </p>
+        ) : null}
         {serverError ? <ApiErrorNotice compact error={serverError} /> : null}
 
         <div className="modal-actions">

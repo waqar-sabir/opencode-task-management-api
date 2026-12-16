@@ -2,6 +2,9 @@ import express, { type Express, type RequestHandler } from "express";
 import type { Logger } from "pino";
 
 import { rateLimit, type RateLimitOptions } from "./middleware/rate-limit.js";
+import type { SubtaskRepository } from "./repositories/subtask-repository.js";
+import { createSubtaskService } from "./services/subtasks.js";
+import { createSubtaskRouter } from "./routes/subtasks.js";
 import { AppError } from "./errors.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { requestLogger } from "./middleware/request-logger.js";
@@ -11,6 +14,7 @@ import { createTaskRouter } from "./routes/tasks.js";
 import { createTaskService } from "./services/tasks.js";
 
 export interface AppDependencies {
+  readonly subtaskRepository?: SubtaskRepository;
   readonly rateLimit?: RateLimitOptions;
   readonly repository: TaskRepository;
   readonly logger: Logger;
@@ -53,6 +57,7 @@ export function createApp({
   repository,
   logger,
   healthCheck,
+  subtaskRepository,
   rateLimit: limiter = { enabled: true, max: 600, windowMs: 60000 },
 }: AppDependencies): Express {
   const app = express();
@@ -110,6 +115,11 @@ export function createApp({
 
   app.use("/healthz", createHealthRouter(healthCheck));
 
+  if (subtaskRepository)
+    app.use(
+      "/api/v1/tasks/:id/subtasks",
+      createSubtaskRouter(createSubtaskService(subtaskRepository)),
+    );
   const service = createTaskService(repository);
   app.use("/api/v1/tasks", createTaskRouter(service));
 

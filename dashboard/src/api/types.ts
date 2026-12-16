@@ -34,6 +34,7 @@ export interface ValidationDetail {
 }
 
 export interface ListTasksParams {
+  readonly priority?: Task["priority"] | "all";
   readonly q?: string;
   readonly status?: StatusFilter;
   readonly page?: number;
@@ -54,4 +55,19 @@ export interface UpdateTaskInput {
   readonly dueAt?: string | null;
   readonly title?: string;
   readonly description?: string;
+}
+
+export interface Subtask {
+  id: string;
+  taskId: string;
+  title: string;
+  completed: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface CursorPage {
+  items: Task[];
+  limit: number;
+  nextCursor: string | null;
+  hasMore: boolean;
 }

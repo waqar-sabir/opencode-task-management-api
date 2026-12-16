@@ -1,3 +1,4 @@
+import type { PriorityFilter } from "../lib/preferences";
 import type {
   SortField,
   SortOrder,
@@ -14,6 +15,8 @@ const STATUS_OPTIONS: readonly { value: StatusFilter; label: string }[] = [
 
 export function Toolbar({
   q,
+  priority,
+  onPriorityChange,
   status,
   sort,
   order,
@@ -26,6 +29,8 @@ export function Toolbar({
   onLimitChange,
 }: {
   q: string;
+  priority: PriorityFilter;
+  onPriorityChange: (priority: PriorityFilter) => void;
   status: StatusFilter;
   sort: SortField;
   order: SortOrder;
@@ -92,6 +97,21 @@ export function Toolbar({
       </div>
 
       <div className="toolbar-selects">
+        <label className="select-field">
+          <span className="sr-only">Filter by priority</span>
+          <select
+            aria-label="Filter by priority"
+            value={priority}
+            onChange={(event) =>
+              onPriorityChange(event.target.value as PriorityFilter)
+            }
+          >
+            <option value="all">All priorities</option>
+            <option value="high">High priority</option>
+            <option value="medium">Medium priority</option>
+            <option value="low">Low priority</option>
+          </select>
+        </label>
         <label className="select-field">
           <span className="sr-only">Sort tasks by</span>
           <select
