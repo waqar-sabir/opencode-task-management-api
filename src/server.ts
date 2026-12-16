@@ -34,6 +34,11 @@ async function start(): Promise<void> {
     const app = createApp({
       repository,
       logger,
+      rateLimit: {
+        enabled: config.rateLimitEnabled,
+        max: config.rateLimitMax,
+        windowMs: config.rateLimitWindowMs,
+      },
       healthCheck: () => checkDatabase(pool),
     });
 

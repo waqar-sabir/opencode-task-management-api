@@ -131,7 +131,12 @@ function toFailure(error: unknown): Failure {
     };
   }
 
-  if (code === "22P02" || code === "22001" || code === "22007" || code === "22008") {
+  if (
+    code === "22P02" ||
+    code === "22001" ||
+    code === "22007" ||
+    code === "22008"
+  ) {
     return {
       status: ERROR_STATUS.VALIDATION_ERROR,
       code: "VALIDATION_ERROR",
@@ -184,7 +189,7 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
       failure.message,
       failure.details,
     );
-    response.status(status).json(body);
+    response.status(status).type("application/json").json(body);
   };
 }
 

@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 
+import { decodeCursor, encodeCursor } from "./cursor.js";
+import type { CursorQuery } from "../schemas/list-tasks.js";
+import type { BulkUpdateInput } from "../schemas/task.js";
 import { AppError } from "../errors.js";
 import type {
   Task,
@@ -14,6 +17,16 @@ export interface TaskService {
   getTask(id: string): Promise<Task>;
   listTasks(query: TaskListQuery): Promise<TaskPage>;
   updateTask(id: string, patch: UpdateTaskInput): Promise<Task>;
+  listCursor(query: CursorQuery): Promise<{
+    items: readonly Task[];
+    limit: number;
+    nextCursor: string | null;
+    hasMore: boolean;
+  }>;
+  bulkCreate(inputs: CreateTaskInput[]): Promise<readonly Task[]>;
+  bulkUpdate(inputs: BulkUpdateInput): Promise<readonly Task[]>;
+  importTasks(tasks: AsyncIterable<Task>): Promise<number>;
+  exportTasks(): AsyncIterable<Task>;
   deleteTask(id: string): Promise<void>;
   completeTask(id: string): Promise<Task>;
 }
@@ -30,11 +43,43 @@ export function createTaskService(repository: TaskRepository): TaskService {
         id: randomUUID(),
         title: input.title,
         description: input.description,
+        priority: input.priority,
+        dueAt: input.dueAt,
         createdAt: now,
         updatedAt: now,
       });
     },
 
+    async listCursor(query) {
+      const rows = await repository.listCursor({
+        ...query,
+        position: decodeCursor(query),
+      });
+      const items = rows.slice(0, query.limit);
+      const last = items.at(-1);
+      const hasMore = rows.length > query.limit;
+      return {
+        items,
+        limit: query.limit,
+        hasMore,
+        nextCursor: hasMore && last ? encodeCursor(query, last) : null,
+      };
+    },
+    async bulkCreate(inputs) {
+      const now = new Date().toISOString();
+      return repository.bulkCreate(
+        inputs.map((input) => ({
+          ...input,
+          id: randomUUID(),
+          createdAt: now,
+          updatedAt: now,
+        })),
+      );
+    },
+    bulkUpdate: (inputs) =>
+      repository.bulkUpdate(inputs, new Date().toISOString()),
+    importTasks: (tasks) => repository.importTasks(tasks),
+    exportTasks: () => repository.exportTasks(),
     async getTask(id) {
       const task = await repository.findById(id);
       if (!task) {

@@ -4,10 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { getSchemaVersion } from "../../src/db/migrations.js";
 import { PostgresTaskRepository } from "../../src/db/postgres-task-repository.js";
-import {
-  createTestDatabase,
-  type TestDatabase,
-} from "../helpers/database.js";
+import { createTestDatabase, type TestDatabase } from "../helpers/database.js";
 
 const databases: TestDatabase[] = [];
 
@@ -75,19 +72,21 @@ describe("persistence", () => {
     await database.reconnect();
     const secondRepository = new PostgresTaskRepository(database.pool);
 
-    await expect(secondRepository.findById(completedId)).resolves.toMatchObject({
-      status: "completed",
-      completedAt: "2026-11-19T11:00:00.000Z",
-    });
+    await expect(secondRepository.findById(completedId)).resolves.toMatchObject(
+      {
+        status: "completed",
+        completedAt: "2026-11-19T11:00:00.000Z",
+      },
+    );
     await expect(secondRepository.findById(deletedId)).resolves.toBeNull();
   });
 
   it("reports the migrated schema version after a reconnect", async () => {
     const database = await testDatabase();
-    expect(await getSchemaVersion(database.pool)).toBe(1);
+    expect(await getSchemaVersion(database.pool)).toBe(3);
 
     await database.reconnect();
-    expect(await getSchemaVersion(database.pool)).toBe(1);
+    expect(await getSchemaVersion(database.pool)).toBe(3);
 
     const repository = new PostgresTaskRepository(database.pool);
     await expect(

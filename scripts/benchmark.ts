@@ -1,3 +1,9 @@
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import { performance } from "node:perf_hooks";
@@ -128,8 +134,8 @@ async function main(): Promise<void> {
           `
           INSERT INTO tasks
             (id, title, description, search_title, search_description,
-             status, created_at, updated_at, completed_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             status, created_at, updated_at, completed_at, priority, due_at)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         `,
           [
             id,
@@ -141,6 +147,10 @@ async function main(): Promise<void> {
             createdAt,
             createdAt,
             completedAt,
+            ["low", "medium", "high"][i % 3],
+            i % 4 === 0
+              ? new Date(Date.UTC(2027, 0, 1 + (i % 30))).toISOString()
+              : null,
           ],
         );
 
@@ -165,6 +175,7 @@ async function main(): Promise<void> {
     const app = createApp({
       repository,
       logger,
+      rateLimit: { enabled: false, max: 600, windowMs: 60000 },
       healthCheck: () => checkDatabase(pool),
     });
 
@@ -235,6 +246,11 @@ async function main(): Promise<void> {
       durations: [],
     };
 
+    const cursorSample: Sample = {
+      label: "GET cursor deep page",
+      budgetMs: LIST_BUDGET_MS,
+      durations: [],
+    };
     let detailCursor = 0;
     let updateCursor = 0;
     let completeCursor = 0;
@@ -260,7 +276,35 @@ async function main(): Promise<void> {
       });
 
       await measure(filterSample, async () => {
-        await expectOk(await fetch(`${origin}/api/v1/tasks?status=todo`), [200]);
+        await expectOk(
+          await fetch(`${origin}/api/v1/tasks?status=todo`),
+          [200],
+        );
+      });
+
+      // Reach a deep page by keyset traversal, then measure that fixed position.
+      let cursor: string | null = null;
+      for (let i = 0; i < 90; i++) {
+        const params = new URLSearchParams({
+          pagination: "cursor",
+          limit: "100",
+        });
+        if (cursor) params.set("cursor", cursor);
+        const response = await fetch(`${origin}/api/v1/tasks?${params}`);
+        if (!response.ok) throw new Error("Cursor benchmark failed");
+        cursor = ((await response.json()) as { nextCursor: string | null })
+          .nextCursor;
+      }
+      const deepParams = new URLSearchParams({
+        pagination: "cursor",
+        limit: "100",
+        cursor: cursor!,
+      });
+      await measure(cursorSample, async () => {
+        await expectOk(
+          await fetch(`${origin}/api/v1/tasks?${deepParams}`),
+          [200],
+        );
       });
 
       await measure(createSample, async () => {
@@ -307,6 +351,84 @@ async function main(): Promise<void> {
         });
         await expectOk(response, [204]);
       });
+      const bulkDurations: number[] = [];
+      for (let i = 0; i < 30; i++) {
+        const started = performance.now();
+        const response = await fetch(`${origin}/api/v1/tasks/bulk`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            Array.from({ length: 100 }, (_, index) => ({
+              title: `Bulk benchmark ${index}`,
+            })),
+          ),
+        });
+        if (response.status !== 201) throw new Error("Bulk benchmark failed");
+        const batch = (await response.json()) as { items: { id: string }[] };
+        if (i >= 5) bulkDurations.push(performance.now() - started);
+        await pool.query("DELETE FROM tasks WHERE id=ANY($1::text[])", [
+          batch.items.map((item) => item.id),
+        ]);
+      }
+      bulkDurations.sort((a, b) => a - b);
+      console.log(
+        `Bulk create (100 tasks): p95 ${percentile(bulkDurations, 0.95).toFixed(1)} ms (reported, no new budget)`,
+      );
+      const directory = await mkdtemp(join(tmpdir(), "task-benchmark-"));
+      const path = join(directory, "backup.ndjson");
+      let peakRss = process.memoryUsage().rss;
+      const memoryTimer = setInterval(() => {
+        peakRss = Math.max(peakRss, process.memoryUsage().rss);
+      }, 10);
+      try {
+        const start = performance.now();
+        const response = await fetch(`${origin}/api/v1/tasks/export`);
+        if (!response.ok || !response.body)
+          throw new Error("Export benchmark failed");
+        await pipeline(
+          Readable.fromWeb(response.body),
+          createWriteStream(path, { mode: 0o600 }),
+        );
+        const exportMs = performance.now() - start;
+        const size = (await stat(path)).size;
+        // This pool points exclusively to the generated benchmark schema.
+        await pool.query("TRUNCATE tasks");
+        const importStart = performance.now();
+        const init: RequestInit & { duplex: "half" } = {
+          method: "POST",
+          headers: { "Content-Type": "application/x-ndjson" },
+          body: createReadStream(path) as unknown as RequestInit["body"],
+          duplex: "half",
+        };
+        const restored = await fetch(`${origin}/api/v1/tasks/import`, init);
+        if (
+          restored.status !== 201 ||
+          ((await restored.json()) as { imported: number }).imported !==
+            TASK_COUNT
+        )
+          throw new Error("Import benchmark failed");
+        console.log(
+          `NDJSON round-trip ${TASK_COUNT} tasks / ${size} bytes: export ${exportMs.toFixed(0)} ms, import ${(performance.now() - importStart).toFixed(0)} ms, observed process RSS peak ${(peakRss / 1024 / 1024).toFixed(1)} MiB (includes benchmark client)`,
+        );
+        await pool.query("ANALYZE tasks");
+        const plans = await pool.query<{ "QUERY PLAN": string }>(
+          "EXPLAIN SELECT * FROM tasks WHERE priority='high' ORDER BY created_at DESC,id DESC LIMIT 20",
+        );
+        console.log(
+          "Priority query plan:",
+          plans.rows.map((row) => row["QUERY PLAN"]).join(" | "),
+        );
+        const duePlan = await pool.query<{ "QUERY PLAN": string }>(
+          "EXPLAIN SELECT * FROM tasks WHERE due_at >= '2027-01-11'::timestamptz AND due_at <= '2027-01-12'::timestamptz",
+        );
+        console.log(
+          "Due-date query plan:",
+          duePlan.rows.map((row) => row["QUERY PLAN"]).join(" | "),
+        );
+      } finally {
+        clearInterval(memoryTimer);
+        await rm(directory, { recursive: true, force: true });
+      }
     } finally {
       await new Promise<void>((resolve) => {
         server.close(() => {
@@ -319,6 +441,7 @@ async function main(): Promise<void> {
       detailSample,
       listSample,
       deepListSample,
+      cursorSample,
       searchSample,
       filterSample,
       createSample,

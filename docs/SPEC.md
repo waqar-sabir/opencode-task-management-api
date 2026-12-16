@@ -1,8 +1,8 @@
 # Task Management API — Specification
 
-**Status:** Approved v2.0 — PostgreSQL foundation; integration layer planned
-**Date:** 2026-11-18 (v1.1: 2026-11-19; v1.2: 2026-11-19; v1.3: 2026-11-22; v2.0: 2026-11-25)
-**Scope:** Single-user local HTTP API with a companion web dashboard, PostgreSQL storage, and a planned provider integration layer
+**Status:** Approved v2.1 — API enhancements and scaling
+**Date:** 2026-12-16 (v1.1: 2026-11-19; v1.2: 2026-11-19; v1.3: 2026-11-22; v2.0: 2026-11-25)
+**Scope:** Single-user local HTTP API with a companion web dashboard and PostgreSQL storage
 **Related documents:** [`ARCHITECTURE.md`](./ARCHITECTURE.md), [`PLAN.md`](./PLAN.md)
 
 ---
@@ -18,11 +18,8 @@ The project also ships a companion React dashboard in `dashboard/` that consumes
 same API from a browser. The dashboard is a client, not a second backend: it adds no
 endpoints and no server-side behavior.
 
-v2.0 moves durable storage from a local SQLite file to PostgreSQL and reserves an
-independent integration layer for external providers (GitHub, Google Tasks, Slack,
-Notion, MCP servers, and n8n). The task API contract is unchanged. Integration
-behavior is specified in §18 and delivered in later phases; provider logic never
-enters the task service or task repository.
+v2.0 moves durable storage from a local SQLite file to PostgreSQL. The task API
+contract is unchanged.
 
 This document is the source of truth for externally observable behavior. Implementation
 details live in `ARCHITECTURE.md`; delivery order lives in `PLAN.md`.
@@ -42,9 +39,6 @@ multi-user isolation. The trust boundary is the local machine.
 A companion dashboard provides a browser UI for the same list. It is served from the
 same origin as the API in local development so the API can keep its no-CORS posture.
 
-The planned integration layer lets the same user connect external task and messaging
-providers without changing the task API. Integrations are optional: the API and
-dashboard must remain fully usable with no provider configured.
 
 ---
 
@@ -59,8 +53,6 @@ dashboard must remain fully usable with no provider configured.
 6. Produce a contract that is easy to test, document, and extend.
 7. Provide a local, keyboard-accessible dashboard that exercises the public API
    without changing it.
-8. Add external integrations and automations as independent modules that cannot
-   destabilize the task core.
 
 ---
 
@@ -70,14 +62,13 @@ The following are explicitly out of scope for v1:
 
 - User accounts, authentication, authorization, or per-user isolation.
 - Teams, sharing, assignments, comments, attachments, or subtasks.
-- Due dates, reminders, priorities, tags, or recurring tasks.
+- Reminders, tags, or recurring tasks.
 - Reopening a completed task; completion is one-way.
 - Soft delete, archive, restore, or audit history.
-- Bulk create/update/delete or import/export.
-- CORS support, rate limiting, or public deployment hardening. The dashboard is
+- Bulk deletion.
+- CORS support or public deployment hardening. The dashboard is
   same-origin, so no CORS headers are added.
-- Real-time updates or push notifications to the dashboard. Provider push actions are
-  outbound only and are specified in §18.
+- Real-time updates or push notifications to the dashboard.
 - Mobile or desktop native clients, hosted multi-user dashboards, or offline mode.
 - Dashboard features that are not backed by the API, such as drag-and-drop ordering,
   bulk edits, or client-side task storage.
@@ -97,7 +88,7 @@ The following are explicitly out of scope for v1:
 | Authentication | None |
 | Default bind address | `127.0.0.1` |
 | Storage | PostgreSQL 17 via Docker Compose; isolated schema per test |
-| External services | None required; optional provider integrations in later phases |
+| External services | None required |
 | Concurrency | Single API process; PostgreSQL transactions; last-write-wins for task edits |
 | Dashboard | Separate React SPA in `dashboard/`, same origin as the API via a proxy |
 | Dashboard persistence | None; task data is fetched from the API and never stored in the browser |
@@ -115,21 +106,15 @@ can reach it full read/write access. The default configuration must remain loopb
 | **D1** | Single-user API; no authentication; localhost-only by default |
 | **D2** | PostgreSQL 17 is the only database; Docker Compose runs it locally; tests use an isolated schema per test |
 | **D3** | Statuses are `todo` and `completed`; no reopen |
-| **D4** | `PATCH` edits title/description only; completion has a dedicated endpoint |
+| **D4** | `PATCH` edits title, description, priority, and dueAt; completion has a dedicated endpoint |
 | **D5** | Hard delete; no archive or restore |
 | **D6** | Case-insensitive substring search over title and description, combined with status using `AND` |
-| **D7** | Offset pagination; default `createdAt desc`; maximum `limit=100` |
+| **D7** | Offset pagination by default; optional createdAt cursor pagination; default `createdAt desc`; maximum `limit=100` |
 | **D8** | Title 1–200, description 0–2000; unknown fields rejected |
-| **D9** | No CORS, rate limiting, bulk operations, teams, sharing, or assignments |
+| **D9** | No CORS, teams, sharing, or assignments |
 | **D10** | Single instance; target ≤ 10,000 tasks and ≤ 10 requests/second |
 | **D11** | The companion dashboard is a separate React/Vite SPA that consumes only `/api/v1` and `/healthz`; no API changes |
 | **D12** | Dashboard and API share an origin through a dev/preview proxy or reverse proxy; the API still sends no CORS headers |
-| **D13** | Integrations live in independent modules behind a connector contract; they never import task services or repositories |
-| **D14** | Integration credentials are encrypted at rest with AES-256-GCM using `INTEGRATIONS_SECRET_KEY` |
-| **D15** | Sync is pull-based with a stored cursor; provider events trigger push actions through a transactional outbox |
-| **D16** | Automations use structured conditions and allowlisted template placeholders; no arbitrary code execution |
-| **D17** | MCP servers run as separate stdio processes and talk to the API over HTTP; they never open PostgreSQL |
-| **D18** | The dashboard gains Tasks, Integrations, Automation, and Settings tabs in a later phase; the task tab is unchanged |
 
 ---
 
@@ -155,8 +140,6 @@ can reach it full read/write access. The default configuration must remain loopb
     forwards `/api` and `/healthz`.
 14. Dashboard UI state (filters, page, open dialogs) is ephemeral and is never a source
     of truth.
-15. Integration credentials are supplied by the user and remain valid until revoked at
-    the provider.
 
 ---
 
@@ -173,8 +156,6 @@ can reach it full read/write access. The default configuration must remain loopb
 | **BR-7** | Every response is predictable, versioned, and validated consistently. |
 | **BR-8** | One developer can run, test, reset, and extend the project without specialized infrastructure. |
 | **BR-9** | A single user can manage tasks from a local web dashboard without a separate account or service. |
-| **BR-10** | A single user can connect external providers and sync tasks without changing the task API. |
-| **BR-11** | Integrations fail independently: a provider outage never makes task CRUD unavailable. |
 
 ---
 
@@ -191,6 +172,8 @@ can reach it full read/write access. The default configuration must remain loopb
 | `createdAt` | string | ISO 8601 UTC with milliseconds; server-generated; immutable |
 | `updatedAt` | string | ISO 8601 UTC with milliseconds; server-generated; refreshed on accepted mutations |
 | `completedAt` | string \| null | ISO 8601 UTC with milliseconds; non-null iff `status=completed` |
+| `priority` | string | `low`, `medium`, or `high`; defaults to `medium` |
+| `dueAt` | string \| null | UTC deadline; defaults to null; PATCH null clears |
 
 The internal search columns `search_title` and `search_description` are not part of the
 API representation. See `ARCHITECTURE.md` §7.
@@ -235,6 +218,9 @@ default; the API runs without a `.env` file.
 | `DATABASE_SSL` | `false` | `true` or `false`; enables SSL for the PostgreSQL connection |
 | `DATABASE_POOL_MAX` | `10` | Integer 1–100; maximum connections in the pool |
 | `LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `warn`, `error`, `fatal` |
+| `RATE_LIMIT_ENABLED` | `true` | `true` or `false` |
+| `RATE_LIMIT_MAX` | `600` | Integer 1–1,000,000 |
+| `RATE_LIMIT_WINDOW_MS` | `60000` | Integer 1–86,400,000 |
 
 Invalid values fail startup. `.env.example` documents every variable.
 
@@ -245,7 +231,7 @@ Invalid values fail startup. `.env.example` documents every variable.
 | **FR-1** | Create task | `POST /api/v1/tasks`; title required; description optional; returns `201` and `Location`; server sets `id`, `status=todo`, timestamps |
 | **FR-2** | List tasks | `GET /api/v1/tasks`; paginated; supports search, status filter, and sorting; includes completed tasks by default |
 | **FR-3** | View details | `GET /api/v1/tasks/:id`; returns the task or `404` |
-| **FR-4** | Edit details | `PATCH /api/v1/tasks/:id`; accepts `title` and/or `description`; refreshes `updatedAt`; rejects status and timestamps |
+| **FR-4** | Edit details | `PATCH /api/v1/tasks/:id`; accepts title, description, priority, and/or dueAt; refreshes `updatedAt`; rejects status and timestamps |
 | **FR-5** | Delete task | `DELETE /api/v1/tasks/:id`; permanent; `204`; subsequent access returns `404` |
 | **FR-6** | Mark complete | `POST /api/v1/tasks/:id/complete`; sets `status=completed` and `completedAt`; idempotent |
 | **FR-7** | Search | `q` matches title or description, case-insensitively, as a substring; `%`, `_`, and `\` are literal |
@@ -254,9 +240,6 @@ Invalid values fail startup. `.env.example` documents every variable.
 | **FR-10** | Health | `GET /healthz`; verifies storage with `SELECT 1` |
 | **FR-11** | Validation and errors | Reject unknown fields and query parameters; one error envelope for all failures |
 | **FR-12** | Dashboard | `dashboard/` provides create, list, search, status filter, sort, pagination, edit, complete, delete, summary counts, and API health through the public API; completed tasks cannot be reopened |
-| **FR-13** | Integrations (planned) | Connect GitHub, Google Tasks, Slack, Notion, MCP, and n8n; pull-sync external tasks and push task events; see §18 |
-| **FR-14** | Automation (planned) | Evaluate structured rules against task events and dispatch connector actions; see §18 |
-| **FR-15** | Integration health (planned) | Report per-integration status, last sync, cursor, and last error without affecting task health |
 
 ---
 
@@ -270,13 +253,14 @@ Invalid values fail startup. `.env.example` documents every variable.
 - IDs: UUID v4 strings
 - Authentication: none
 - CORS: none
-- Response bodies are UTF-8 JSON except `204 No Content`.
+- Response bodies are UTF-8 JSON except NDJSON export and `204 No Content`.
 - Single-task responses return the task object directly; list responses use a page envelope.
 - `POST` and `PATCH` requests that carry a body require
   `Content-Type: application/json`. Bodyless actions such as
   `POST /api/v1/tasks/:id/complete` need no content type and reject any
   supplied request body with `400 VALIDATION_ERROR`.
-- Request bodies are limited to 100 KB.
+- JSON request bodies are limited to 100 KB. NDJSON import has a 128 MiB cap,
+  at most 10,000 records, and a 64 KiB per-line cap.
 - The dashboard consumes this contract unchanged. It adds no endpoints, headers, or
   CORS behavior.
 
@@ -348,7 +332,7 @@ Response:
 
 ### 11.6 Edit task
 
-Request fields: any subset of `title` and `description`.
+Request fields: any subset of `title`, `description`, `priority`, and `dueAt`.
 
 - At least one recognized field is required.
 - An empty body returns `400`.
@@ -407,11 +391,10 @@ Every error response uses:
 | `VALIDATION_ERROR` | `400` | Invalid JSON, body, query, UUID, or field values |
 | `NOT_FOUND` | `404` | Valid UUID with no task; unknown route |
 | `CONFLICT` | `409` | A uniqueness or reference constraint would be violated |
-| `PAYLOAD_TOO_LARGE` | `413` | Request body over 100 KB |
+| `PAYLOAD_TOO_LARGE` | `413` | JSON body over 100 KB or NDJSON import limits exceeded |
 | `UNSUPPORTED_MEDIA_TYPE` | `415` | `POST`/`PATCH` with a body but without `application/json` |
 | `STORAGE_UNAVAILABLE` | `503` | PostgreSQL connection, shutdown, or capacity failure |
-| `CONNECTOR_ERROR` | `502` | External provider or connector failure |
-| `UNAUTHORIZED` | `401` | Missing or invalid integration credentials |
+| `RATE_LIMITED` | `429` | API rate limit exceeded; Retry-After seconds |
 | `INTERNAL_ERROR` | `500` | Unexpected failure; details are logged, never returned |
 
 `details` is present only for validation errors. Internal errors never expose SQL,
@@ -433,7 +416,7 @@ stack traces, file paths, or task content.
 | `sort` | `createdAt`, `updatedAt`, `title` | `400` |
 | `order` | `asc`, `desc` | `400` |
 | Query string | Only the parameters above | `400` |
-| Body size | ≤ 100 KB | `413` |
+| JSON body size | ≤ 100 KB; NDJSON import limits in §18 | `413` |
 | Content type | `application/json` for `POST`/`PATCH` bodies | `415` |
 
 ---
@@ -540,11 +523,11 @@ authentication, and per-user views are not part of v1.3.
 | **NFR-1** | Performance | CRUD p95 ≤ 100 ms; list/search p95 ≤ 200 ms at 10,000 tasks on a laptop; manual benchmark, not a flaky CI gate |
 | **NFR-2** | Durability | A successful write is committed to PostgreSQL before the response; data survives restart |
 | **NFR-3** | Integrity | Database `CHECK` constraints plus service invariants; `completedAt` non-null iff completed |
-| **NFR-4** | Security | Localhost binding, 100 KB body cap, parameterized SQL, encrypted integration secrets, no task content in logs, generic `500`s |
+| **NFR-4** | Security | Localhost binding, bounded JSON/NDJSON bodies, parameterized SQL, no task content in logs, generic `500`s |
 | **NFR-5** | Observability | One-line JSON logs with request ID, method, path, status, and duration; no query values or body content |
 | **NFR-6** | Maintainability | Strict TypeScript; layered boundaries; `npm run verify` green; core logic coverage ≥ 85% |
 | **NFR-7** | Portability | Node 24; PostgreSQL 17 via Docker Compose; `pg` with no ORM; macOS/Linux primary |
-| **NFR-8** | API contract | `/api/v1`; JSON UTF-8; ISO 8601 UTC; stable error shape |
+| **NFR-8** | API contract | `/api/v1`; JSON UTF-8 (NDJSON for backup/restore); ISO 8601 UTC; stable error shape |
 | **NFR-9** | Scale | Single API process; 10,000 tasks; 10 requests/second; horizontal scaling out of scope |
 | **NFR-10** | Test isolation | Every test creates and drops an isolated PostgreSQL schema; no shared mutable state; no test reads or writes the development database |
 | **NFR-11** | Dashboard quality | React 19 + Vite, strict TypeScript, `npm --prefix dashboard run verify` green; no UI framework |
@@ -569,7 +552,7 @@ authentication, and per-user views are not part of v1.3.
 - **G10** `SIGINT`/`SIGTERM` closes the server and pool cleanly; restart succeeds.
 - **G11** PostgreSQL connection or availability failures return `503 STORAGE_UNAVAILABLE`.
 - **G12** Unexpected failures return `500 INTERNAL_ERROR` without implementation details.
-- **G13** Integration secrets, when configured, are encrypted at rest and never logged.
+- **G13** PostgreSQL manages durable storage; the API does not manage database file permissions.
 - **G14** The dashboard builds and its lint, typecheck, and tests pass from a clean install; it adds no API route, schema, header, or CORS behavior.
 - **G15** The dashboard works with only the documented endpoints and shows the standard error envelope.
 
@@ -607,7 +590,7 @@ authentication, and per-user views are not part of v1.3.
 
 - **U1** `PATCH` changes only supplied content fields.
 - **U2** `createdAt` and `id` are unchanged; `updatedAt` is refreshed (`>=` previous).
-- **U3** An empty body or a body without `title`/`description` returns `400`.
+- **U3** An empty body or a body without editable fields returns `400`.
 - **U4** `status`, `id`, and timestamps in the body return `400`.
 - **U5** Title and description follow the same limits as create.
 - **U6** Editing a completed task preserves `status=completed` and the original `completedAt`.
@@ -653,7 +636,7 @@ authentication, and per-user views are not part of v1.3.
 
 - **P1** `npm run db:up` starts PostgreSQL 17 and creates the development and test databases.
 - **P2** Create, update, complete, and delete survive a pool close/reopen cycle.
-- **P3** A fresh schema reaches `schema_migrations` version 1 after migration.
+- **P3** A fresh schema reaches `schema_migrations` version 3 after migration.
 - **P4** Reopening an existing schema does not duplicate schema objects or data.
 - **P5** A database whose migration version is newer than the code fails startup with a clear error.
 - **P6** Migrations run under a PostgreSQL advisory lock and each migration is transactional.
@@ -710,16 +693,10 @@ authentication, and per-user views are not part of v1.3.
 | NFR-9 Scale | Manual benchmark |
 | NFR-10 Test isolation | P7 |
 | FR-12 Dashboard | UI1–UI13 |
-| FR-13 Integrations | BR-10, BR-11, §18 |
-| FR-14 Automation | BR-10, §18 |
-| FR-15 Integration health | §18 |
 | BR-9 Dashboard | UI1–UI12 |
-| BR-10 Integrations | §18 |
-| BR-11 Integration isolation | §18 |
 | NFR-11 Dashboard quality | UI1–UI13 |
 | NFR-12 Accessibility | UI11–UI12 |
 | NFR-13 Dashboard security | UI13 |
-| NFR-4 Security (integrations) | G13, §18 |
 
 ---
 
@@ -733,57 +710,53 @@ authentication, and per-user views are not part of v1.3.
   No API behavior, fields, limits, or error codes change; the API still has no CORS.
   Affects §1–§8, §10–§11, the new §13, and §14–§17.
 
-## 18. Integration layer (planned)
-
-### 18.1 Connector contract
-
-Integrations connect external task and messaging providers (GitHub, Google Tasks,
-Slack, Notion, MCP servers, and n8n) without changing the task API. Connector logic
-never imports task services or repositories. Each connector is an independent module
-that:
-
-- Reads validated configuration and secrets through its own entry point;
-- Normalizes provider task data into the task model and back again;
-- Pulls syncs external tasks using a stored cursor;
-- Pushes task events to the provider through a transactional outbox;
-- Never destabilizes the task core — a provider outage never makes task CRUD
-  unavailable.
-
-Integration credentials are encrypted at rest with AES-256-GCM using
-`INTEGRATIONS_SECRET_KEY` and are never logged.
-
-### 18.2 Requirements
-
-| ID | Requirement |
-|----|-------------|
-| **BR-10** | A single user can connect external providers and sync tasks without changing the task API. |
-| **BR-11** | Integrations fail independently: a provider outage never makes task CRUD unavailable. |
-| **FR-13** | Connect GitHub, Google Tasks, Slack, Notion, MCP, and n8n; pull-sync external tasks and push task events. |
-| **FR-14** | Evaluate structured rules against task events and dispatch connector actions. |
-| **FR-15** | Report per-integration status, last sync, cursor, and last error without affecting task health. |
-
-### 18.3 Approved decisions
-
-| ID | Decision |
-|----|----------|
-| **D13** | Integrations live in independent modules behind a connector contract; they never import task services or repositories. |
-| **D14** | Integration credentials are encrypted at rest with AES-256-GCM using `INTEGRATIONS_SECRET_KEY`. |
-| **D15** | Sync is pull-based with a stored cursor; provider events trigger push actions through a transactional outbox. |
-| **D16** | Automations use structured conditions and allowlisted template placeholders; no arbitrary code execution. |
-| **D17** | MCP servers run as separate stdio processes and talk to the API over HTTP; they never open PostgreSQL. |
-| **D18** | The dashboard gains Tasks, Integrations, Automation, and Settings tabs in a later phase; the task tab is unchanged. |
-
-### 18.4 Non-goals
-
-- Real-time updates or push to the dashboard from providers. Provider push actions are
-  outbound only.
-- Arbitrary code execution in automations.
-- Hosted multi-user integration infrastructure or multi-tenant connector hosting.
-
----
-
 - Any change to HTTP behavior, data fields, status semantics, search behavior, or limits
   requires a specification update and re-approval.
 - Implementation phases and task ordering may change without altering this contract.
 - `ARCHITECTURE.md` may change implementation details as long as this specification’s
   observable behavior is preserved.
+
+
+## 18. Phase 8 API extension (approved 2026-12-16)
+
+This section supersedes earlier exclusions of priorities, due dates, rate limiting,
+cursor pagination, bulk operations, and import/export. The API remains single-user,
+localhost-first, `/api/v1`, without authentication or workers.
+
+- Tasks gain `priority` (`low`, `medium`, `high`; default `medium`) and nullable
+  `dueAt` (default null). Create and PATCH accept these fields. PATCH null clears
+  the date. Explicit-zone ISO timestamps normalize to millisecond UTC; past dates
+  are valid. Existing tasks receive defaults through migration 3.
+- List adds `priority`, `dueAfter`, `dueBefore` (inclusive, undated tasks excluded,
+  reversed bounds rejected), combined with existing filters using AND.
+- `pagination=cursor` opts into `{items,limit,nextCursor,hasMore}`. Only createdAt
+  sorting is supported, asc/desc with id tie-break. Explicit page is incompatible.
+  Cursor tokens bind position to filter/order context; invalid tokens return 400.
+  Offset pagination remains the default. Cross-request traversal is not a snapshot.
+- Per-IP fixed-window limits default to enabled, 600 requests per 60000 ms on
+  `/api/v1`; health is exempt. RATE_LIMIT_ENABLED, RATE_LIMIT_MAX,
+  RATE_LIMIT_WINDOW_MS are validated in config. Trust proxy remains disabled.
+  Exceeded limits return 429 RATE_LIMITED and Retry-After seconds.
+- POST `/tasks/bulk` accepts 1–100 create inputs; PATCH `/tasks/bulk` accepts
+  1–100 `{id,patch}` entries. Both return `{items}` in input order (201/200).
+  Existing 100 KB JSON cap applies. Validate before writing; transactions are
+  all-or-nothing. Duplicate update IDs return 400, missing IDs 404 with indexes.
+- GET `/tasks/export` exports all complete task records in application/x-ndjson,
+  ordered createdAt asc/id asc from a consistent read-only snapshot.
+- POST `/tasks/import` consumes application/x-ndjson with a 128 MiB/10000-record
+  cap (64 KiB per line), preserving all public fields and recomputing search columns. Validate the
+  complete input in a private temporary file before any writes. Import is atomic:
+  duplicate file IDs or malformed/empty input return 400, existing IDs 409.
+  Validation errors identify line numbers without echoing content; collisions return
+  a generic conflict. Return 201 `{imported}`. Empty lines are rejected; CRLF and an
+  optional final newline are accepted. Only UTF-8 and identity encoding are accepted.
+- Imports accept strict full task records: nonempty trimmed titles, UUIDs, all
+  timestamps in canonical millisecond UTC, updatedAt >= createdAt, completedAt
+  non-null iff completed and between createdAt and updatedAt. Export/import
+  preserve every public field; import does not reopen or overwrite existing rows.
+- Existing p95 budgets remain CRUD <=100 ms and list/search <=200 ms at 10000 tasks.
+  Bulk and import/export performance is measured separately.
+
+Mutations preserve monotonic timestamps even after restoring future-dated records:
+updatedAt is clamped to its previous value, and first completion is no earlier
+than createdAt or the previous updatedAt.

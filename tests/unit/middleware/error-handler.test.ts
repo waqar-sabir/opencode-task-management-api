@@ -22,6 +22,11 @@ function repositoryThatFailsWith(error: unknown): TaskRepository {
     updateContent: failing as TaskRepository["updateContent"],
     delete: failing as TaskRepository["delete"],
     complete: failing as TaskRepository["complete"],
+    listCursor: failing as TaskRepository["listCursor"],
+    bulkCreate: failing as TaskRepository["bulkCreate"],
+    bulkUpdate: failing as TaskRepository["bulkUpdate"],
+    importTasks: failing as TaskRepository["importTasks"],
+    exportTasks: failing as TaskRepository["exportTasks"],
   };
 }
 
@@ -70,7 +75,10 @@ describe("error handler", () => {
   it("maps a unique violation to 409", async () => {
     const response = await request(
       appFailingWith(
-        databaseError("duplicate key value violates unique constraint", "23505"),
+        databaseError(
+          "duplicate key value violates unique constraint",
+          "23505",
+        ),
       ),
     ).get("/api/v1/tasks");
 

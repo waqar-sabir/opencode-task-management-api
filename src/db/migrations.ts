@@ -8,7 +8,8 @@ export interface Migration {
 
 /**
  * Forward-only migrations. Version 1 creates the task table and its indexes in
- * PostgreSQL. Integration tables are added in a later phase.
+ * PostgreSQL. Version 2 is retained as historical schema compatibility; its
+ * table is unused after removal of the external-provider implementation.
  */
 export const migrations: readonly Migration[] = [
   {
@@ -38,6 +39,38 @@ export const migrations: readonly Migration[] = [
 
       CREATE INDEX idx_tasks_status_created_at
         ON tasks (status, created_at DESC, id DESC);
+    `,
+  },
+  {
+    version: 2,
+    name: "integration_events",
+    sql: `
+      CREATE TABLE integration_events (
+        id            text PRIMARY KEY,
+        provider      text NOT NULL,
+        type          text NOT NULL,
+        payload       jsonb NOT NULL DEFAULT '{}'::jsonb,
+        status        text NOT NULL DEFAULT 'pending'
+                      CHECK (status IN ('pending', 'sent', 'failed', 'dead_letter')),
+        attempts      integer NOT NULL DEFAULT 0,
+        last_error    text,
+        created_at    timestamptz NOT NULL DEFAULT now(),
+        updated_at    timestamptz NOT NULL DEFAULT now()
+      );
+
+      CREATE INDEX idx_integration_events_provider_status
+        ON integration_events (provider, status, created_at ASC);
+    `,
+  },
+  {
+    version: 3,
+    name: "task_metadata",
+    sql: `
+      ALTER TABLE tasks ADD COLUMN priority text NOT NULL DEFAULT 'medium'
+        CHECK (priority IN ('low', 'medium', 'high'));
+      ALTER TABLE tasks ADD COLUMN due_at timestamptz;
+      CREATE INDEX idx_tasks_priority_created_at ON tasks (priority, created_at DESC, id DESC);
+      CREATE INDEX idx_tasks_due_at ON tasks (due_at) WHERE due_at IS NOT NULL;
     `,
   },
 ];

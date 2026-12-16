@@ -68,7 +68,7 @@ tests/
 - Validate every body, query, and param with Zod. Derive types via `z.infer`; do not hand-write duplicate interfaces.
 - Keep `services/` free of Express types and I/O concerns; pass plain objects in and out.
 - Validate env in `config.ts` with Zod at startup and fail fast. Do not touch `process.env` elsewhere.
-- JSON errors: `{ "error": { "code", "message", "details"? } }`. Use 400 for validation, 404 for missing, 413 for an oversized body, 415 for a wrong media type, 409 for a uniqueness or reference constraint violation (CONFLICT), 502 for a connector error (CONNECTOR_ERROR), 503 for unavailable storage (STORAGE_UNAVAILABLE), and 500 for unexpected failures.
+- JSON errors: `{ "error": { "code", "message", "details"? } }`. Use 429 with Retry-After for rate limiting, 400 for validation, 404 for missing, 413 for an oversized body, 415 for a wrong media type, 409 for a uniqueness or reference constraint violation (CONFLICT), 503 for unavailable storage (STORAGE_UNAVAILABLE), and 500 for unexpected failures.
 - Mount routes under `/api/v1`; expose `GET /healthz`.
 - Use UUIDs for IDs and ISO 8601 UTC strings for timestamps.
 
@@ -91,3 +91,23 @@ tests/
 - The repository is initialized on `main` with `origin` configured. Commit and push approved phase work after its gate passes; ask before rewriting history, force-pushing, or starting unrelated commits.
 - Never commit `.env`, `dist/`, `node_modules/`, database files, WAL/SHM files, or coverage output. `.env.example` documents every variable.
 - Keep `README.md` focused on setup, run, and test instructions; keep agent-specific rules only in this file.
+
+
+## Phase 8 API boundaries
+
+- Task schemas are the source for priority/dueAt and public task types. Preserve
+  default priority=medium, dueAt=null, and one-way completion.
+- Offset listing remains compatible. Cursor listing is opt-in and createdAt-only;
+  tokens bind filter/order context and never authorize access.
+- Bulk writes and NDJSON restore are atomic. Lock bulk update IDs in sorted order;
+  never replay a consumed import iterator on a transaction retry.
+- JSON bodies remain capped at 100 KB. Only POST /api/v1/tasks/import accepts
+  application/x-ndjson (128 MiB, 10,000 records, 64 KiB per line). Stage and validate
+  before writes; always clean private temporary files. Never log task content.
+- Export streams a consistent read-only database snapshot with backpressure and
+  releases its database client on disconnect. Import preserves IDs/timestamps and
+  rejects collisions rather than overwriting existing tasks.
+- Configure RATE_LIMIT_ENABLED/MAX/WINDOW_MS only through config.ts. Each app owns
+  limiter state; health is exempt, proxy trust remains disabled. Benchmarks disable
+  limits explicitly so rate-limit policy does not distort latency measurements.
+- Keep migrations 1–2 unchanged; schema version 3 adds task metadata.

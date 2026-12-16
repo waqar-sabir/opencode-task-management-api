@@ -1,7 +1,7 @@
 # Task Management API — Architecture
 
-**Status:** Approved v2.0 — PostgreSQL foundation; integration layer planned
-**Date:** 2026-11-18 (v1.1 dashboard update 2026-11-22)
+**Status:** Approved v2.1 — API enhancements and scaling
+**Date:** 2026-12-16 (v1.1 dashboard update 2026-11-22)
 **Scope:** Single-user local HTTP API with a same-origin React dashboard
 **Related documents:** [`SPEC.md`](./SPEC.md), [`PLAN.md`](./PLAN.md), [`ACCEPTANCE.md`](./ACCEPTANCE.md)
 
@@ -11,7 +11,7 @@
 
 The system is a local, single-process HTTP API backed by PostgreSQL 17 via Docker
 Compose, plus a separate React dashboard that consumes the API from the same origin. It
-has no authentication, no external services (integrations are optional and isolated),
+has no authentication, no external services,
 and no multi-instance coordination. The architecture is optimized for correctness,
 explainability, and low operational overhead, not for horizontal scale.
 
@@ -20,10 +20,10 @@ Hard constraints from the approved specification:
 - Node.js 24 LTS.
 - TypeScript with strict settings.
 - PostgreSQL 17 is the only database; Docker Compose runs it locally; tests use an
-  isolated schema per test (BR-10, D2).
+  isolated schema per test (NFR-10, D2).
 - One task list per instance; no owner or tenant column.
 - Statuses are only `todo` and `completed`; completion is terminal.
-- No ORM, no CORS, no rate limiting, and no background workers.
+- No ORM, no CORS, and no background workers.
 - Default network bind is `127.0.0.1`.
 - The dashboard is a static React SPA served separately and proxied to the API; it is
   never bundled into the Express process.
@@ -369,7 +369,7 @@ const pool = new Pool({
   latest migration.
 - No down migrations in v1.
 - Migration 1 creates the table and both indexes.
-- Every test creates and drops an isolated schema; no test shares DB state (BR-10, D2).
+- Every test creates and drops an isolated schema; no test shares DB state (NFR-10, D2).
 
 ### 7.5 Repository contract
 
@@ -511,7 +511,7 @@ const rows = await pool
 Read, merge, and write inside `BEGIN IMMEDIATE`:
 
 1. Select the current row.
-2. Apply only supplied `title` / `description`.
+2. Apply only supplied title, description, priority, or dueAt.
 3. Recompute `search_text`.
 4. `UPDATE tasks SET title=?, description=?, search_text=?, updated_at=? WHERE id=? RETURNING *`.
 5. Commit; return the mapped task or `null`.
@@ -614,7 +614,7 @@ Shutdown sequence:
 - Length limits are enforced with a helper based on `Array.from(value).length`, matching
   PostgreSQL's character count.
 - `title` is trimmed before validation; `description` is stored as supplied.
-- `PATCH` requires at least one of `title` or `description`.
+- `PATCH` requires at least one of title, description, priority, or dueAt.
 - Query parsing applies defaults before the service call:
   `page=1`, `limit=20`, `sort=createdAt`, `order=desc`.
 - Repeated `status` parameters arrive as arrays and fail the string schema, producing
@@ -653,7 +653,7 @@ business rules.
 - A content-type guard runs before body validation for `POST`/`PATCH` when a body
   is present; bodyless actions skip it.
 - `X-Request-Id` is echoed or generated.
-- Responses use `application/json; charset=utf-8`.
+- Responses use `application/json; charset=utf-8`, except NDJSON export.
 - `204` responses have no body.
 - No CORS headers, cookies, sessions, or auth middleware.
 - Unknown methods on known paths fall through to the 404 handler; `405` is not used.
@@ -674,6 +674,9 @@ exports a frozen typed object.
 | `DATABASE_SSL` | `false` | `true` or `false`; enables SSL for the PostgreSQL connection |
 | `DATABASE_POOL_MAX` | `10` | Integer 1–100; maximum connections in the pool |
 | `LOG_LEVEL` | `info` | pino level |
+| `RATE_LIMIT_ENABLED` | `true` | Enable per-IP API limits |
+| `RATE_LIMIT_MAX` | `600` | Integer 1–1,000,000 |
+| `RATE_LIMIT_WINDOW_MS` | `60000` | Integer 1–86,400,000 |
 
 Behavior:
 
@@ -712,7 +715,8 @@ Controls:
 
 - Bind `127.0.0.1` by default; warn on any non-loopback host.
 - PostgreSQL manages storage permissions; no file-level setup is required.
-- Cap request bodies at 100 KB and `q` at 200 code points.
+- Cap JSON bodies at 100 KB and `q` at 200 code points. NDJSON import has the
+  bounded staging limits documented in §19.
 - Use parameterized SQL for all values.
 - Allowlist sort columns and directions; never interpolate user input into SQL structure.
 - Reject unknown fields and query parameters.
@@ -762,8 +766,8 @@ Target: 10,000 tasks, 10 requests/second, single process.
 - A manual benchmark with seeded data is part of release verification, but performance
   thresholds are not enforced as flaky CI gates.
 
-Deferred performance work: FTS5 search, cursor pagination, additional sort indexes,
-and WAL checkpoint tuning.
+Deferred performance work: ranked full-text search and additional indexes justified
+by future workload measurements.
 
 ---
 
@@ -894,7 +898,7 @@ The README owns the exact setup and curl examples; this document owns the design
 | PostgreSQL pool exhaustion | Connection limit reached | Pool sizing, limit cap, 10k benchmark |
 | Leading-wildcard search scans | Slower search as data grows | Accept at 10k; FTS5 deferred |
 | Millisecond timestamp collisions | `updatedAt` may not strictly increase | Acceptance uses `>=`; fake timers in tests |
-| Offset pagination shifts | Pages can skip/duplicate under writes | Accepted for single-user v1; cursor deferred |
+| Offset pagination shifts | Pages can skip/duplicate under writes | Accepted for offset mode; use cursor mode to avoid offset shifts |
 | Accent-insensitive search absent | `cafe` does not match `café` | Documented limitation; normalization only |
 | WAL side files | Accidentally committed or backed up | `.gitignore`; close DB cleanly |
 | Migration error | Startup failure or schema drift | Transactional migrations; version check; tests |
@@ -1113,11 +1117,44 @@ Future versions may add, behind the same architecture:
 
 - Accounts, authentication, and `owner_id` isolation.
 - Teams, sharing, assignments, comments, attachments, and subtasks.
-- Due dates, reminders, priorities, tags, and recurring tasks.
+- Reminders, tags, and recurring tasks.
 - Reopen, soft delete, archive, and audit history.
-- Bulk operations and import/export.
-- CORS for cross-origin browser clients, rate limiting, and public deployment hardening.
+- Bulk deletion.
+- CORS for cross-origin browser clients and public deployment hardening.
 - FTS5 or another ranked search implementation.
-- Cursor pagination and ETag/version-based concurrency.
+- ETag/version-based concurrency.
 - OpenAPI generation, Docker images, hosted deployment, and backup tooling.
 - A native mobile client; the web dashboard ships in v1.3.
+
+
+## 19. Phase 8 architecture
+
+- Migration 3 adds priority and due_at with defaults; migrations 1–2 remain
+  immutable compatibility history. Indexes cover priority/created_at/id and
+  non-null due_at. Verify query plans at the 10,000-task target.
+- Zod schemas define task metadata, canonical backup records, strict bulk input,
+  offset and cursor queries. Public task types derive from these schemas.
+- Cursor tokens encode version, createdAt/id position, and a SHA-256 fingerprint
+  of search/status/priority/date filters and direction. Tokens are positions, not
+  credentials; no signing secret or snapshot guarantee is introduced. Keyset SQL
+  fetches limit+1 rows; counts are omitted in cursor mode.
+- Each app owns its per-IP fixed-window limiter. Configuration is injected; expired
+  buckets are cleaned lazily, proxy headers are not trusted, health is exempt, and
+  API limiting precedes body parsing. No timer or distributed store is required.
+- Bulk writes use one transaction; bulk updates lock IDs in sorted order and
+  restore input ordering in the result. Restore also uses one transaction, with
+  retries disabled because its input generator is not replayable.
+- Import middleware stages validated UTF-8 NDJSON into a mode-0600 file within a
+  mode-0700 temporary directory. Limits: 128 MiB, 10,000 records, 64 KiB/line.
+  Only after full validation does the service pass a record iterator to storage.
+  Inserts use parameterized jsonb_to_recordset batches of 500. Temporary files
+  are removed in finally blocks on success, invalid input, or database failure.
+- Export uses a read-only repeatable-read PostgreSQL cursor fetching 500 rows per
+  batch; HTTP output respects backpressure. Iterator close rolls back and releases
+  the client on disconnect. Import disconnects before writes cancel the operation;
+  once the transaction is running, it may atomically finish even if the client
+  disconnects. Clients should inspect task IDs before retrying an uncertain restore.
+- Routes own HTTP parsing and streaming; services remain framework-free; the
+  repository owns SQL and transactions.
+- The dashboard keeps offset pagination and its existing controls. Its task type
+  and fixtures include priority/dueAt, but new controls belong to the next phase.

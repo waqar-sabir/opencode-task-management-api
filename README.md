@@ -2,10 +2,9 @@
 
 A single-user task management API that runs locally with Node.js 24 and PostgreSQL
 17 via Docker Compose. No accounts, no external services for task CRUD, no build step
-required in development. Integration connectors (GitHub, Google Tasks, Slack, Notion,
-MCP, n8n) are optional and developed as independent modules.
+required in development.
 
-> **Status:** v2.0 — PostgreSQL foundation. See [`docs/SPEC.md`](docs/SPEC.md) for the
+> **Status:** v2.1 — API enhancements and scaling. See [`docs/SPEC.md`](docs/SPEC.md) for the
 > behavior contract and [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) for the verification
 > record. The dashboard is a companion React SPA in `dashboard/`.
 
@@ -45,6 +44,9 @@ npm ci --prefix dashboard
 | `DATABASE_SSL` | `false` | `true` or `false`; enables SSL for the PostgreSQL connection |
 | `DATABASE_POOL_MAX` | `10` | Integer 1–100; maximum connections in the pool |
 | `LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `warn`, `error`, `fatal` |
+| `RATE_LIMIT_ENABLED` | `true` | `true` or `false` |
+| `RATE_LIMIT_MAX` | `600` | Integer 1–1,000,000 |
+| `RATE_LIMIT_WINDOW_MS` | `60000` | Integer 1–86,400,000 |
 
 ### Dashboard proxy environment
 
@@ -193,7 +195,8 @@ curl -X PATCH http://127.0.0.1:3000/api/v1/tasks/<uuid> \
   -d '{"title":"Updated title"}'
 ```
 
-Send at least one of `title` or `description`. Both follow the create limits.
+Send at least one of `title`, `description`, `priority`, or `dueAt`. Each follows
+the create rules; null clears dueAt.
 `id` and `createdAt` never change; `updatedAt` advances. Editing a completed task
 keeps `status=completed` and its original `completedAt`. `400` when no content
 field is supplied or a protected field is present; `404` for an unknown task.
@@ -247,8 +250,9 @@ Every error uses the same envelope:
 | --- | --- | --- |
 | `400` | `VALIDATION_ERROR` | Bad body, query, param, or malformed JSON |
 | `404` | `NOT_FOUND` | No task with that ID, or unknown route |
-| `413` | `PAYLOAD_TOO_LARGE` | Request body over 100 KB |
-| `415` | `UNSUPPORTED_MEDIA_TYPE` | Write body without `application/json` |
+| `413` | `PAYLOAD_TOO_LARGE` | JSON body over 100 KB or NDJSON import limit exceeded |
+| `415` | `UNSUPPORTED_MEDIA_TYPE` | Unsupported body media type or import encoding |
+| `429` | `RATE_LIMITED` | Per-IP API quota exceeded; see Retry-After |
 | `503` | `STORAGE_UNAVAILABLE` | PostgreSQL connection, shutdown, or capacity failure |
 | `500` | `INTERNAL_ERROR` | Unexpected failure; no stack traces or SQL text leak |
 
@@ -319,7 +323,6 @@ your browser.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — design and boundaries
 - [`docs/PLAN.md`](docs/PLAN.md) — delivery plan and phase gates
 - [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) — criterion-by-criterion verification
-- [`dashboard/README.md`](dashboard/README.md) — dashboard setup and features
 - `docs/dashboard.png` — screenshot of the dashboard (desktop, light theme)
 
 ## Security
@@ -328,9 +331,50 @@ There is no authentication. The server binds to loopback by default; anyone who
 can reach the port can read and modify every task. Do not expose it to a network.
 A non-loopback `HOST` logs a warning at startup. Logs contain request ID, method,
 path, status, and duration, but never task content, request bodies, or query
-strings. Integration secrets, when configured, are encrypted at rest with
-AES-256-GCM using `INTEGRATIONS_SECRET_KEY` and never logged.
+strings.
 
 The dashboard shares the same-origin boundary. It never writes task content to
 `localStorage`, `sessionStorage`, cookies, or the URL, and it adds no CORS
 headers to the API.
+
+
+## API enhancements (Phase 8)
+
+Tasks include `priority` (`low`, `medium`, `high`, default `medium`) and `dueAt`
+(nullable UTC timestamp). Create/PATCH accept both; PATCH `dueAt: null` clears it.
+Existing task clients and dashboard controls continue to work.
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/v1/tasks -H 'Content-Type: application/json' -d '{"title":"Release","priority":"high","dueAt":"2027-01-01T00:00:00Z"}'
+curl 'http://127.0.0.1:3000/api/v1/tasks?priority=high&dueBefore=2027-02-01T00:00:00Z'
+curl 'http://127.0.0.1:3000/api/v1/tasks?pagination=cursor&limit=20&order=asc'
+curl -X POST http://127.0.0.1:3000/api/v1/tasks/bulk -H 'Content-Type: application/json' -d '[{"title":"First"},{"title":"Second","priority":"low"}]'
+curl -X PATCH http://127.0.0.1:3000/api/v1/tasks/bulk -H 'Content-Type: application/json' -d '[{"id":"TASK_UUID","patch":{"priority":"high","dueAt":null}}]'
+curl http://127.0.0.1:3000/api/v1/tasks/export -o tasks.ndjson
+curl -X POST http://127.0.0.1:3000/api/v1/tasks/import -H 'Content-Type: application/x-ndjson' --data-binary @tasks.ndjson
+```
+
+Cursor responses contain `items`, `limit`, `nextCursor`, and `hasMore`. Pass
+`nextCursor` back as `cursor` with the same filters/order; changing the page size
+is allowed. Cursor sorting supports createdAt only and cannot include `page`.
+Existing offset pages retain their response shape and all previous sorts.
+
+Bulk create/update accept 1–100 entries within the 100 KB JSON limit and return
+`{items}` in input order. Invalid/missing entries roll back the entire batch.
+Duplicate update IDs return 400; missing IDs return 404 with indexed details.
+
+Exports preserve all public fields and contain no search columns. Restore validates
+all input before writing and never overwrites existing IDs (409 rolls back the whole
+file). Restore into a separate empty task database to verify a backup. Keep backup
+files private: they contain task content. Imports permit 128 MiB / 10,000 records /
+64 KiB per line and use private temporary storage that is removed automatically.
+Empty lines and malformed records return 400; oversized imports return 413.
+
+The local API defaults to 600 requests per IP per 60 seconds. Configure
+`RATE_LIMIT_ENABLED`, `RATE_LIMIT_MAX`, and `RATE_LIMIT_WINDOW_MS` in `.env`.
+429 responses include `RATE_LIMITED` and `Retry-After`; `/healthz` is exempt.
+Rate limiting does not add authentication or make public deployment supported.
+
+`npm run benchmark` disables limits and measures cursor latency, 100-item bulk
+creates, and a 10,000-task NDJSON round-trip in an isolated schema. It reports
+observed process memory (including the benchmark HTTP client) and filter query plans.
